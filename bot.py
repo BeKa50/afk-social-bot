@@ -8,7 +8,6 @@ import requests
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
-ERSTES_INNENFOTO = 8
 WEBSEITE = "https://www.afkonline.de"
 IG = "https://graph.instagram.com/v26.0"
 ZUSTAND = Path("zustand.json")
@@ -217,8 +216,8 @@ DUNKEL = "#16181b"
 CSS = f"""*{{box-sizing:border-box}}
 body{{margin:0;width:1080px;overflow:hidden;background:{DUNKEL};color:#fff;
 font-family:Arial,'Liberation Sans',sans-serif;display:flex;flex-direction:column}}
-.foto{{position:relative;width:1080px;flex:none;overflow:hidden}}
-.foto img{{width:100%;height:100%;object-fit:cover;display:block}}
+.foto{{position:relative;width:1080px;height:810px;flex:none}}
+.foto img{{width:100%;height:100%;object-fit:contain;display:block}}
 .feld{{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:0 50px}}
 .name{{font-weight:bold;white-space:nowrap}}
 .grau{{color:#c4c8cd}}
@@ -240,24 +239,16 @@ def titelbild(v, d, foto):
     streich = (f'<div class="grau" style="font-size:36px;margin-top:14px"><s style="text-decoration-color:#e33">{eur(upe)} ¹</s>'
                f'<span class="prozent">-{round((1 - v["price"] / upe) * 100)}%</span></div>') if upe else ""
     wltp = f'<div class="grau" style="font-size:25px;margin-top:14px">{e(d["wltp"])}</div>' if d["wltp"] else ""
-    return f"""<div class="foto" style="height:890px"><img src="{foto}">{rate}</div>
+    return f"""<div class="foto"><img src="{foto}">{rate}</div>
 <div class="feld">{warnung}<div class="name" style="font-size:52px">{e(d['name'])}</div>
 <div class="grau name" style="font-size:31px;font-weight:normal;margin-top:8px">{e(zeile(d['ez'], d['km'], d['ps'], d['getriebe']))}</div>
 {streich}<div style="margin-top:8px"><b style="font-size:84px">{eur(v['price'])}</b>
 <span class="grau" style="font-size:27px;margin-left:14px">{e(d['steuer'])}</span></div>{wltp}</div>"""
 
 
-def fotobild(v, d, foto, innen):
-    """Außenfotos so groß, wie es ohne Abschneiden des Autos geht; Innenfotos dürfen seitlich beschnitten werden."""
-    e = html.escape
-    oben = f'<div class="feld"><div class="name" style="font-size:50px">{e(d["name"])}</div></div>'
-    if innen:
-        return (f'<div class="foto" style="height:1180px"><img src="{foto}"></div>{oben}')
-    fakten = e(zeile(d["ez"], d["km"], d["ps"]))
-    return f"""<div style="height:200px;display:flex">{oben}</div>
-<div class="foto" style="height:890px"><img src="{foto}"></div>
-<div class="feld"><b style="font-size:72px">{eur(v['price'])}</b>
-<div class="grau name" style="font-weight:normal;font-size:34px;margin-top:10px">{fakten}</div></div>"""
+def fotobild(foto):
+    """Nur das Foto: vollständig, ohne Text, auf demselben dunklen Grund wie das Titelbild."""
+    return f'<img src="{foto}" style="width:1080px;height:1350px;object-fit:contain">'
 
 
 def statusbild(v, d, foto):
@@ -269,7 +260,7 @@ def statusbild(v, d, foto):
     extras = f'<div class="grau name" style="font-weight:normal;font-size:34px;margin-top:10px">{e(d["extras"])}</div>' if d["extras"] else ""
     wltp = f'<div class="grau" style="font-size:26px;margin-top:20px">{e(d["wltp"])}</div>' if d["wltp"] else ""
     return f"""<div style="height:140px"></div>
-<div class="foto" style="height:890px"><img src="{foto}"></div>
+<div class="foto"><img src="{foto}"></div>
 <div class="feld" style="justify-content:flex-start;padding-top:36px"><div class="name" style="font-size:56px">{e(d['name'])}</div>{extras}
 <div class="werte">{werte}</div>
 <div><b style="font-size:92px">{eur(v['price'])}</b></div>
@@ -285,7 +276,7 @@ def seite(v, nr, story=False):
     elif nr == 1:
         inhalt = titelbild(v, d, foto)
     else:
-        inhalt = fotobild(v, d, foto, innen=nr >= ERSTES_INNENFOTO)
+        inhalt = fotobild(foto)
     return (f'<!doctype html><meta charset="utf-8"><style>{CSS}body{{height:{hoehe}px}}</style>'
             f'<body>{inhalt}<script>{PASSEND}</script></body>'), hoehe
 
