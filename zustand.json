@@ -1,17 +1,17 @@
 {
  "offset": 0,
  "offen": {
-  "1798286997": {
+  "1798287225": {
    "nr": "S.21085",
    "cap": "🔑 Nur 20 km gelaufen und sofort startklar: Skoda Octavia.\nMit dabei: 5 Jahre Garantie.\n\nEZ 06.10.2026 · 20 km · 150 PS · Automatik\nBarpreis: 28.990,- €, inkl. 19% MwSt.\nUPE: 40.230,- € ¹\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21085\n\n#afk_automobile #Skoda #Octavia #Tageszulassung #Straubing\n\nWLTP komb.: 5,1 l/100km · CO₂ komb.: 117 g/km · CO₂-Klasse: D\n\n¹ Ehemaliger Neupreis (Unverbindliche Preisempfehlung des Herstellers am Tag der Erstzulassung). Preisvorteil und Ersparnis errechnen sich gegenüber diesem Neupreis.\n\n² Finanzierungsbeispiel: monatliche Rate 306,00 € · Laufzeit 36 Monate · Anzahlung 5.798,00 € · Nettodarlehensbetrag 23.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 15.944,50 € · Gesamtbetrag 26.626,90 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
    "bilder": [
-    "bilder/S21085-1798286982-1.jpg",
-    "bilder/S21085-1798286982-3.jpg",
-    "bilder/S21085-1798286982-5.jpg",
-    "bilder/S21085-1798286982-8.jpg",
-    "bilder/S21085-1798286982-10.jpg"
+    "bilder/S21085-1798287197-1.jpg",
+    "bilder/S21085-1798287197-3.jpg",
+    "bilder/S21085-1798287197-5.jpg",
+    "bilder/S21085-1798287197-8.jpg",
+    "bilder/S21085-1798287197-10.jpg"
    ],
-   "status": "bilder/S21085-1798286982-status.jpg",
+   "status": "bilder/S21085-1798287197-status.jpg",
    "stand": {
     "Preis": "28.990,- €",
     "UPE": "40.230,- €",
@@ -32,5 +32,6 @@
  "abgelehnt": [],
  "gepostet": {},
  "zurueckgestellt": {},
- "instagram_ok": false
+ "instagram_ok": false,
+ "loeschen": {}
 }
