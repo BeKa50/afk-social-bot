@@ -440,9 +440,12 @@ def reelwunsch(zustand):
         if not v:
             meldung(f"{nr} ist nicht als sofort lieferbar online oder nur für Gewerbe/Export.")
             continue
+        # Eine neue Fassung zu einem schon freigegebenen Termin behält ihn, solange die Fahrzeugdaten gleich sind
+        termin = next((p["geplant"] for p in zustand["offen"].values()
+                       if p["nr"] == nr and p.get("geplant") and p.get("stand") == stand(v)), None)
         runden = [p.get("runde", 0) + 1 for p in zustand["gepostet"].values() if p["nr"] == nr]
         try:
-            vorschlagen(v, zustand, runde=max(runden, default=0), als_reel=True)
+            vorschlagen(v, zustand, runde=max(runden, default=0), als_reel=True, termin=termin)
             gebaut = True
         except Unvollstaendig as fehler:
             meldung(str(fehler))
@@ -635,7 +638,7 @@ def unterschiede(alt, neu):
             for k in neu if alt.get(k) != neu[k]]
 
 
-def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=False):
+def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=False, termin=None):
     nr = v["internalNumber"]
     if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
         raise Unvollstaendig(f"{nr}: WLTP-Werte fehlen.")
@@ -668,6 +671,12 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
                                 "runde": runde, "wiederholung": wiederholung}
     if video:
         zustand["offen"][kennung]["video"] = video[1]
+    if video and termin:
+        zustand["offen"][kennung]["geplant"] = termin
+        meldung(f"Das ist die neue Fassung zu {nr}. Sie ersetzt die alte und geht wie von dir freigegeben am "
+                f"{datetime.fromisoformat(termin):%d.%m. um %H Uhr} online. ⏰\nDu musst nichts mehr tun. "
+                "Gefällt sie dir nicht, tippe auf Ablehnen.", zustand)
+        return
     meldung(f"{'Reel zu' if video else 'Fahrzeug'} {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
