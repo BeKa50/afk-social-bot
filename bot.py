@@ -12,10 +12,15 @@ API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
-UHRZEITEN = [11, 17]              # ab diesen Stunden kommt täglich je ein Fahrzeug aus dem Bestand
-POSTZEITEN = [12, 19]             # zu diesen Uhrzeiten gehen geplante Beiträge online (mittags und abends beste Reichweite)
+POSTZEITEN = {12: 11, 19: 17}     # Uhrzeit, zu der geplante Beiträge online gehen: Stunde, ab der der Vorschlag kommt
+# Redaktionsplan, Montag bis Sonntag: bevorzugte Postzeiten des Tages, die beste zuerst.
+# Dienstag bis Donnerstag laufen laut Auswertungen am besten, Freitag und Samstag am schwächsten.
+WOCHE = [[19, 12], [19, 12], [12, 19], [12, 19], [19], [19], [19]]
+VIELE_NEUE = 5                    # ab so vielen noch nie geposteten Fahrzeugen gibt es Mo-Do zwei Vorschläge am Tag
+PAUSE_OHNE_NEUE = [4, 5]          # sind alle Fahrzeuge schon gepostet, ist Freitag und Samstag Pause
+STANDZEIT = 30                    # erst so viele Tage nach dem Einstellen wird ein Fahrzeug erneut beworben
 VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf wach, weil GitHub nur etwa stündlich startet
-WIEDERHOLEN = 30                  # nach so vielen Tagen wird ein unverkauftes Fahrzeug erneut vorgeschlagen
+WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwei Beiträgen zum selben Fahrzeug
 TITELFOTOS = [1, 3, 5]            # wechselndes Titelfoto bei jeder Wiederholung
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
@@ -54,7 +59,7 @@ def jetzt():
 
 def planen_taste():
     stunde = next((h for h in POSTZEITEN if h > jetzt().hour), None)
-    return f"{PLANEN}Heute {stunde} Uhr" if stunde else f"{PLANEN}Morgen {POSTZEITEN[0]} Uhr"
+    return f"{PLANEN}Heute {stunde} Uhr" if stunde else f"{PLANEN}Morgen {min(POSTZEITEN)} Uhr"
 
 
 def tasten(zustand):
@@ -483,8 +488,8 @@ def instagram_pruefen(zustand):
     if verbunden and not vorher:
         zustand["instagram_seit"] = heute
         dazu = f" Die Facebook-Seite „{k['name']}“ auch." if k.get("seite") else ""
-        meldung(f"Instagram ist verbunden. ✅{dazu} Ab jetzt schlage ich dir täglich "
-                f"{len(UHRZEITEN)} Fahrzeuge aus dem Bestand vor.")
+        meldung(f"Instagram ist verbunden. ✅{dazu} Ab jetzt schlage ich dir regelmäßig "
+                "Fahrzeuge aus dem Bestand vor.")
     elif vorher and not verbunden:
         meldung(f"⚠️ Instagram ist nicht mehr verbunden, das Token muss erneuert werden.\n{grund}")
     elif verbunden and not facebook_login():
@@ -608,20 +613,43 @@ def aenderung_vorschlagen(sofort, zustand):
     return False
 
 
+def neue_fahrzeuge(sofort, zustand):
+    """Noch nie gepostete Fahrzeuge, die neuesten zuerst."""
+    erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
+    return [v for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)
+            if v["internalNumber"] not in erledigt and zustand["zurueckgestellt"].get(v["internalNumber"]) != stand(v)]
+
+
+def wiederholbar(sofort, zustand, tag):
+    """Gepostete Fahrzeuge, die am genannten Tag wieder dran sein dürfen. Der älteste Beitrag zuerst,
+    dadurch rotiert der ganze Bestand."""
+    aktuell = {v["internalNumber"]: v for v in sofort}
+    offen = {p["nr"] for p in zustand["offen"].values()}
+    alt = lambda datum: (datetime.fromisoformat(tag) - datetime.fromisoformat(datum[:10])).days
+    return [(p, aktuell[p["nr"]]) for p in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"])
+            if p["nr"] in aktuell and p["nr"] not in offen and alt(p["datum"]) >= WIEDERHOLEN
+            and alt(aktuell[p["nr"]].get("vehicleCreatedAt") or "2000-01-01") >= STANDZEIT]
+
+
+def postzeiten(wochentag, neue):
+    """Postzeiten eines Tages, je nachdem wie viele Fahrzeuge noch nie gepostet wurden."""
+    if not neue and wochentag in PAUSE_OHNE_NEUE:
+        return []
+    return sorted(WOCHE[wochentag][:2 if neue >= VIELE_NEUE else 1])
+
+
 def tagesvorschlag(sofort, zustand):
     if not zustand.get("instagram_ok") or len(zustand["offen"]) >= MAX_OFFEN:
         return False
+    neue = neue_fahrzeuge(sofort, zustand)
     if zustand.get("tag", {}).get("datum") != heute_datum():
         zustand["tag"] = {"datum": heute_datum(), "anzahl": 0}
-    stunde = jetzt().hour
-    if zustand["tag"]["anzahl"] >= sum(stunde >= u for u in UHRZEITEN):
+    # Die Zeiten gelten für den ganzen Tag, auch wenn der erste Vorschlag die Zahl der neuen verringert
+    zeiten = zustand["tag"].setdefault("zeiten", postzeiten(jetzt().weekday(), len(neue)))
+    if zustand["tag"]["anzahl"] >= sum(jetzt().hour >= POSTZEITEN[z] for z in zeiten):
         return False
-    erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
-    # Neuzugänge zuerst, danach der übrige Bestand
-    for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True):
+    for v in neue:
         nr = v["internalNumber"]
-        if nr in erledigt or zustand["zurueckgestellt"].get(nr) == stand(v):
-            continue
         try:
             vorschlagen(v, zustand)
             zustand["tag"]["anzahl"] += 1
@@ -629,20 +657,11 @@ def tagesvorschlag(sofort, zustand):
         except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
             zustand["zurueckgestellt"][nr] = stand(v)
             meldung(f"{fehler} Ich überspringe das Fahrzeug, bis sich die Daten ändern.")
-    # Nichts Neues mehr da: höchstens einmal am Tag ein lange stehendes Fahrzeug wiederholen
-    return zustand["tag"]["anzahl"] == 0 and wiederholen(sofort, zustand)
-
-
-def wiederholen(sofort, zustand):
-    aktuell = {v["internalNumber"]: v for v in sofort}
-    offen = {p["nr"] for p in zustand["offen"].values()}
-    heute = datetime.fromisoformat(heute_datum())
-    for post in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"]):
-        nr, tage = post["nr"], (heute - datetime.fromisoformat(post["datum"])).days
-        if tage < WIEDERHOLEN or nr in offen or nr not in aktuell:
-            continue
+    for post, v in wiederholbar(sofort, zustand, heute_datum()):
+        nr = v["internalNumber"]
+        tage = (datetime.fromisoformat(heute_datum()) - datetime.fromisoformat(post["datum"])).days
         try:
-            vorschlagen(aktuell[nr], zustand, f"🔁 {nr} ist noch nicht verkauft, der letzte Beitrag ist {tage} Tage her. "
+            vorschlagen(v, zustand, f"🔁 {nr} ist noch nicht verkauft, der letzte Beitrag ist {tage} Tage her. "
                         "Hier ist eine neue Variante:", runde=post.get("runde", 0) + 1, wiederholung=True)
             zustand["tag"]["anzahl"] += 1
             return True
@@ -650,6 +669,31 @@ def wiederholen(sofort, zustand):
             post["datum"] = heute_datum()
             meldung(f"{nr} konnte nicht erneut vorgeschlagen werden. {fehler}")
     return False
+
+
+def wochenplan(sofort, zustand):
+    """Montags eine Übersicht, was in dieser Woche voraussichtlich vorgeschlagen wird."""
+    heute = datetime.fromisoformat(heute_datum())
+    if heute.weekday() or jetzt().hour < 8 or zustand.get("wochenplan") == heute_datum() or not zustand.get("instagram_ok"):
+        return
+    zustand["wochenplan"] = heute_datum()
+    neue, dran, zeilen = neue_fahrzeuge(sofort, zustand), set(), []
+    anzahl_neue = len(neue)
+    for i, name in enumerate(("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")):
+        tag = (heute + timedelta(days=i)).date().isoformat()
+        for zeit in postzeiten(i, len(neue)):
+            if neue:
+                v, zeichen = neue.pop(0), "🆕"
+            else:
+                v = next((v for _, v in wiederholbar(sofort, zustand, tag) if v["internalNumber"] not in dran), None)
+                zeichen = "🔁"
+            if v:
+                dran.add(v["internalNumber"])
+                zeilen.append(f"{name} {zeit} Uhr {zeichen} {daten(v)['name']} ({v['internalNumber']})")
+    meldung(f"📅 Plan für diese Woche\nNoch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
+            + ("\n".join(zeilen) or "Diese Woche ist nichts dran.")
+            + "\n\n🆕 neu, 🔁 Wiederholung mit anderem Foto und Text. Neuzugänge rutschen nach vorn. "
+            "Du bekommst jeden Vorschlag wie gewohnt zur Freigabe.")
 
 
 # ---------- Antworten aus Telegram ----------
@@ -852,6 +896,7 @@ def main():
         else:
             meldung(f"{wunsch} ist nicht als sofort lieferbar online oder nur für Gewerbe/Export.")
     else:
+        wochenplan(sofort, zustand)
         verkauft_melden(alle, zustand)
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
