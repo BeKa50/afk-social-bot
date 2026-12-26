@@ -520,11 +520,13 @@ def stand(v):
         "Kilometerstand": d["km"], "Leistung": d["ps"], "Getriebe": d["getriebe"], "Kraftstoff": d["sprit"],
         "Farbe": v.get("exteriorColorName") or "", "Besteuerung": d["steuer"], "Verbrauch": d["wltp"],
         "Beschreibung": hashlib.sha256(beschreibung.encode()).hexdigest()[:12],
+        "Ausstattung": hashlib.sha256(" ".join(sorted(
+            a["audaris_id"] for a in v.get("equipment") or [] if a)).encode()).hexdigest()[:12],
     }
 
 
 def unterschiede(alt, neu):
-    return ["Beschreibung oder Ausstattung wurde geändert" if k == "Beschreibung"
+    return [f"{k} wurde geändert" if k in ("Beschreibung", "Ausstattung")
             else f"{k}: {alt.get(k) or 'ohne Angabe'} → {neu[k] or 'ohne Angabe'}"
             for k in neu if alt.get(k) != neu[k]]
 
