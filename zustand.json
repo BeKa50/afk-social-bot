@@ -1,6 +1,37 @@
 {
  "offset": 628582835,
- "offen": {},
+ "offen": {
+  "1798301124": {
+   "nr": "S.21101",
+   "cap": "🛣️ Gemacht für die lange Strecke: VW Passat Variant.\nMit dabei: Rückfahrkamera und Navi.\n\nEZ 13.02.2025 · 75.900 km · 150 PS · Automatik\nBarpreis: 25.890,- €, inkl. 19% MwSt.\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21101\n\n#afk_automobile #VW #PassatVariant #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,1 l/100km · CO₂ komb.: 133 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 273,00 € · Laufzeit 36 Monate · Anzahlung 5.178,00 € · Nettodarlehensbetrag 20.712,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 14.239,50 € · Gesamtbetrag 23.779,07 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "🛣️ Gemacht für die lange Strecke: VW Passat Variant.\nMit dabei: Rückfahrkamera und Navi.\n\nEZ 13.02.2025 · 75.900 km · 150 PS · Automatik\nBarpreis: 25.890,- €, inkl. 19% MwSt.\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/VW/VW-Passat-Variant-Passat-Var-2-TDI-DSG/S.21101/\n\n#afk_automobile #VW #PassatVariant #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,1 l/100km · CO₂ komb.: 133 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 273,00 € · Laufzeit 36 Monate · Anzahlung 5.178,00 € · Nettodarlehensbetrag 20.712,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 14.239,50 € · Gesamtbetrag 23.779,07 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S21101-1798301109-1.jpg",
+    "bilder/S21101-1798301109-3.jpg",
+    "bilder/S21101-1798301109-5.jpg",
+    "bilder/S21101-1798301109-8.jpg",
+    "bilder/S21101-1798301109-10.jpg"
+   ],
+   "status": "bilder/S21101-1798301109-status.jpg",
+   "stand": {
+    "Preis": "25.890,- €",
+    "UPE": "",
+    "Finanzierung": "273,00 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "VW Passat Variant Passat Var. 2.0 TDI DSG | BUSINESS | NAVI | RFK",
+    "Erstzulassung": "13.02.2025",
+    "Kilometerstand": "75.900 km",
+    "Leistung": "150 PS",
+    "Getriebe": "Automatik",
+    "Kraftstoff": "Diesel",
+    "Farbe": "Pure White",
+    "Besteuerung": "inkl. 19% MwSt.",
+    "Verbrauch": "WLTP komb.: 5,1 l/100km · CO₂ komb.: 133 g/km · CO₂-Klasse: D",
+    "Beschreibung": "c11016ee8a5c"
+   },
+   "runde": 0,
+   "wiederholung": false
+  }
+ },
  "abgelehnt": [
   "S.21107"
  ],
@@ -34,7 +65,7 @@
  "instagram_seit": "2026-12-26",
  "tag": {
   "datum": "2026-12-26",
-  "anzahl": 1
+  "anzahl": 2
  },
  "facebook_offen": {}
 }
