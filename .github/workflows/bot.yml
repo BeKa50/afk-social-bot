@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       fahrzeugnummer:
-        description: "Fahrzeugnummer (leer = nur prüfen)"
+        description: "Fahrzeugnummer oder „Reel S.21014“ (leer = nur prüfen)"
         required: false
 
 permissions:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests playwright && playwright install --with-deps chromium
+      - run: pip install requests playwright numpy pillow opencv-python-headless onnxruntime imageio-ffmpeg && playwright install --with-deps chromium
       - name: Git einrichten
         run: |
           git config user.name "afk-bot"
@@ -37,4 +37,5 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}   # legt fertige Reels bis zur Freigabe ab
           FAHRZEUGNUMMER: ${{ inputs.fahrzeugnummer }}

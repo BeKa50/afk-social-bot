@@ -2,7 +2,7 @@
 Jeder Lauf: 1) Antworten aus Telegram abarbeiten  2) verkaufte Fahrzeuge melden
 3) geänderte Fahrzeuge oder das nächste Fahrzeug des Tages vorschlagen  4) kurz auf Antwort warten.
 """
-import hashlib, html, json, os, re, subprocess, time
+import hashlib, html, json, os, re, subprocess, tempfile, time
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,6 +24,8 @@ STANDZEIT = 30                    # erst so viele Tage nach dem Einstellen wird 
 VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf wach, weil GitHub nur etwa stündlich startet
 WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwei Beiträgen zum selben Fahrzeug
 TITELFOTOS = [1, 3, 5]            # wechselndes Titelfoto bei jeder Wiederholung
+REEL_TAGE = [1, 3, 6]             # Di, Do und So ist der letzte Vorschlag des Tages ein Reel statt eines Bilderbeitrags
+REEL_FOTOS = 25                   # Fahrzeuge mit weniger Fotos kommen an diesen Plätzen erst zuletzt dran
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
 PLANEN = "⏰ "                    # Beispiel: „⏰ Heute 19 Uhr · S.21085“
@@ -203,6 +205,12 @@ SPRUECHE = {
 }
 
 
+def ausstattung(d):
+    """Die ersten drei Ausstattungen aus dem Fahrzeugtitel in Worten."""
+    treffer = [(re.search(rf"\b(?:{muster})", d["extras"].upper()), klar) for muster, klar in AUSSTATTUNG]
+    return [m.expand(klar) for m, klar in treffer if m][:3]
+
+
 def kurztext(v, d, runde=0):
     """Zwei kurze Sätze mit genau einem Emoji, passend zu Fahrzeugart und Ausstattung."""
     art = " ".join(v.get("categories") or [])
@@ -217,12 +225,7 @@ def kurztext(v, d, runde=0):
     saetze = SPRUECHE[gruppe]
     nummer = int("".join(c for c in v["internalNumber"] if c.isdigit()) or 0)
     satz = saetze[(nummer + runde) % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
-    extras = []
-    for muster, klar in AUSSTATTUNG:
-        m = re.search(rf"\b(?:{muster})", d["extras"].upper())
-        if m:
-            extras.append(m.expand(klar))
-    extras = extras[:3]
+    extras = ausstattung(d)
     mit = " und ".join(filter(None, [", ".join(extras[:-1]), extras[-1]])) if extras else ""
     return satz + (f"\nMit dabei: {mit}." if mit else "")
 
@@ -377,6 +380,76 @@ def bilder_erzeugen(v, runde=0):
     return dateien
 
 
+# ---------- Reels ----------
+def github(methode, pfad, server="api", **werte):
+    r = requests.request(methode, f"https://{server}.github.com/repos/{env('GITHUB_REPOSITORY')}/{pfad}", timeout=300,
+                         headers={"Authorization": f"Bearer {env('GITHUB_TOKEN')}"} | werte.pop("kopf", {}), **werte)
+    if r.status_code == 404:
+        return None
+    if not r.ok:
+        raise RuntimeError(f"GitHub: {r.status_code}")
+    return r.json() if r.content else {}
+
+
+def video_ablegen(datei):
+    """Legt das Video bis zur Freigabe bei GitHub als Anhang ab, damit das Verzeichnis selbst klein bleibt."""
+    ablage = github("GET", "releases/tags/reels") or github("POST", "releases", json={
+        "tag_name": "reels", "name": "Reels", "body": "Zwischenablage für Reels, wird automatisch geleert.", "prerelease": True})
+    return github("POST", f"releases/{ablage['id']}/assets", "uploads", params={"name": datei.name},
+                  data=datei.read_bytes(), kopf={"Content-Type": "video/mp4"})["browser_download_url"]
+
+
+def video_laden(url):
+    r = requests.get(url, timeout=300)
+    if not r.ok:
+        raise RuntimeError(f"Das Reel ist nicht mehr abgelegt ({r.status_code})")
+    return r.content
+
+
+def videos_aufraeumen(zustand):
+    """Löscht abgelegte Reels, die zu keinem offenen Vorschlag mehr gehören."""
+    gebraucht = {p.get("video") for p in [*zustand["offen"].values(), *zustand["facebook_offen"].values()]}
+    try:
+        for a in (github("GET", "releases/tags/reels") or {}).get("assets", []):
+            if a["browser_download_url"] not in gebraucht:
+                github("DELETE", f"releases/assets/{a['id']}")
+    except (RuntimeError, requests.RequestException):
+        pass  # beim nächsten Lauf wieder
+
+
+def reel_bauen(v, runde=0):
+    """Fertiges Reel als (Datei, Adresse) oder None, wenn es für dieses Fahrzeug nicht geht."""
+    nr = v["internalNumber"]
+    try:
+        import reel  # erst hier, damit ein Fehler im Videoteil nie die normalen Beiträge stört
+        d = daten(v)
+        datei = Path(tempfile.mkdtemp()) / f"{''.join(c for c in nr if c.isalnum())}-{int(time.time())}.mp4"
+        reel.reel_erzeugen(v, d, ausstattung(d), datei, runde)
+        return datei, video_ablegen(datei)
+    except Exception as fehler:
+        print(f"Reel {nr}: {fehler!r}")
+        meldung(f"🎬 Für {nr} konnte ich kein Reel bauen: {grund_text(fehler)}\nHier kommt der normale Beitrag mit Bildern.")
+
+
+def reelwunsch(zustand):
+    """Baut Reels, die per Nachricht wie „Reel S.21014“ gewünscht wurden."""
+    gebaut = False
+    while nr := zustand.pop("reelwunsch", None):
+        speichern(zustand)
+        v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == nr and verfuegbar(v)), None)
+        if not v:
+            meldung(f"{nr} ist nicht als sofort lieferbar online oder nur für Gewerbe/Export.")
+            continue
+        runden = [p.get("runde", 0) + 1 for p in zustand["gepostet"].values() if p["nr"] == nr]
+        try:
+            vorschlagen(v, zustand, runde=max(runden, default=0), als_reel=True)
+            gebaut = True
+        except Unvollstaendig as fehler:
+            meldung(str(fehler))
+        speichern(zustand)
+    return gebaut
+
+
 # ---------- Instagram ----------
 def facebook_login():
     """Token aus dem Facebook-Login beginnen mit EA. Nur damit gehen Facebook-Beiträge und das Löschen."""
@@ -407,22 +480,43 @@ def konto():
     raise RuntimeError("Instagram: afk_automobile ist mit keiner freigegebenen Facebook-Seite verbunden.")
 
 
-def warte(container):
-    for _ in range(30):
+def warte(container, versuche=30):
+    for _ in range(versuche):
         status = ig("GET", container, fields="status_code")["status_code"]
         if status == "FINISHED":
             return
         if status in ("ERROR", "EXPIRED"):
             break
         time.sleep(5)
-    raise RuntimeError("Instagram konnte ein Bild nicht verarbeiten.")
+    raise RuntimeError("Instagram konnte ein Bild oder Video nicht verarbeiten.")
 
 
 def bild_url(datei):
     return f"https://raw.githubusercontent.com/{env('GITHUB_REPOSITORY')}/{env('GITHUB_REF_NAME')}/{datei}"
 
 
+def video_hochladen(ziel, video, token):
+    """Lädt ein Video direkt zu Meta hoch. ziel ist die Adresse, die Meta dafür genannt hat."""
+    antwort(requests.post(ziel, data=video, timeout=300, headers={
+        "Authorization": f"OAuth {token}", "offset": "0", "file_size": str(len(video))}), "Meta")
+
+
+def video_container(ich, post, **werte):
+    """Bereitet das Reel als Beitrag oder Story vor. Klappt das direkte Hochladen nicht, holt Meta es selbst ab."""
+    try:
+        neu = ig("POST", f"{ich}/media", upload_type="resumable", **werte)
+        video_hochladen(neu["uri"], video_laden(post["video"]), env("INSTAGRAM_TOKEN"))
+        warte(neu["id"], 60)
+        return neu["id"]
+    except (RuntimeError, KeyError):
+        container = ig("POST", f"{ich}/media", video_url=post["video"], **werte)["id"]
+        warte(container, 60)
+        return container
+
+
 def beitrag_vorbereiten(ich, post):
+    if post.get("video"):
+        return video_container(ich, post, media_type="REELS", caption=post["cap"], share_to_feed="true", thumb_offset=2300)
     teile = []
     for datei in post["bilder"]:
         teil = ig("POST", f"{ich}/media", image_url=bild_url(datei), is_carousel_item="true")["id"]
@@ -434,14 +528,24 @@ def beitrag_vorbereiten(ich, post):
 
 
 def story_posten(ich, post):
-    container = ig("POST", f"{ich}/media", media_type="STORIES", image_url=bild_url(post["status"]))["id"]
-    warte(container)
+    if post.get("video"):
+        container = video_container(ich, post, media_type="STORIES")
+    else:
+        container = ig("POST", f"{ich}/media", media_type="STORIES", image_url=bild_url(post["status"]))["id"]
+        warte(container)
     ig("POST", f"{ich}/media_publish", creation_id=container)
 
 
 def facebook_posten(k, post):
     """Titelbild, zwei weitere Fotos und ein Innenfoto als ein Beitrag auf der Facebook-Seite.
     Die Bilder werden direkt hochgeladen, weil Facebook sie von GitHub nicht zuverlässig abholt."""
+    if post.get("video"):
+        pfad, token = f"{k['seite']}/video_reels", k["seitentoken"]
+        neu = ig("POST", pfad, upload_phase="start", access_token=token)
+        video_hochladen(neu["upload_url"], video_laden(post["video"]), token)
+        ig("POST", pfad, upload_phase="finish", video_id=neu["video_id"], video_state="PUBLISHED",
+           description=post.get("fb_text") or post["cap"], access_token=token)
+        return neu["video_id"]
     fotos = [ig("POST", f"{k['seite']}/photos", published="false", access_token=k["seitentoken"],
                 dateien={"source": (Path(b).name, Path(b).read_bytes(), "image/jpeg")})["id"]
              for b in post["bilder"][:4]]
@@ -531,7 +635,7 @@ def unterschiede(alt, neu):
             for k in neu if alt.get(k) != neu[k]]
 
 
-def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
+def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=False):
     nr = v["internalNumber"]
     if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
         raise Unvollstaendig(f"{nr}: WLTP-Werte fehlen.")
@@ -540,9 +644,14 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     if len(cap) > 2200:
         raise Unvollstaendig(f"{nr}: Text zu lang.")
     dateien = bilder_erzeugen(v, runde)
+    video = reel_bauen(v, runde) if als_reel else None
     if hinweis:
         meldung(hinweis)
-    for datei in dateien[:-1]:
+    if video:
+        with open(video[0], "rb") as f:
+            tg("sendVideo", chat_id=env("TELEGRAM_CHAT_ID"), files={"video": f}, width=1080, height=1920,
+               supports_streaming="true", caption=f"🎬 Reel für {nr}, bitte einmal mit Ton ansehen.")
+    for datei in [] if video else dateien[:-1]:
         with open(datei, "rb") as f:
             tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
     meldung(cap)
@@ -557,7 +666,9 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
                                 "bilder": dateien[:-1],
                                 "status": dateien[-1], "stand": stand(v), "fotos": len(v["images"]),
                                 "runde": runde, "wiederholung": wiederholung}
-    meldung(f"Fahrzeug {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
+    if video:
+        zustand["offen"][kennung]["video"] = video[1]
+    meldung(f"{'Reel zu' if video else 'Fahrzeug'} {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
 
@@ -634,7 +745,7 @@ def tage_seit(datum, tag):
     return (datetime.fromisoformat(tag) - datetime.fromisoformat((datum or "2000-01-01")[:10])).days
 
 
-def reihenfolge(sofort, zustand, tag, zeit):
+def reihenfolge(sofort, zustand, tag, zeit, als_reel=False):
     """Fahrzeuge für einen Platz im Plan als Paare (Fahrzeug, letzter Beitrag oder None), das passendste zuerst.
     Normal kommen Neuzugänge zuerst. Die Plätze aus FUER_ALTE gehören Fahrzeugen mit langer Standzeit,
     damit sie auch bei vielen Neuzugängen drankommen."""
@@ -645,6 +756,8 @@ def reihenfolge(sofort, zustand, tag, zeit):
             if p["nr"] in aktuell and p["nr"] not in offen and tage_seit(p["datum"], tag) >= WIEDERHOLEN
             and tage_seit(aktuell[p["nr"]].get("vehicleCreatedAt"), tag) >= STANDZEIT]
     alte = [(v, v.pop("beitrag")) for v in alte]
+    if als_reel:  # sorted lässt die Reihenfolge sonst unverändert
+        return sorted(reihenfolge(sofort, zustand, tag, zeit), key=lambda p: len(p[0]["images"]) < REEL_FOTOS)
     paare = [(v, None) for v in neue]
     if (datetime.fromisoformat(tag).weekday(), zeit) in FUER_ALTE:
         lange = [(v, None) for v in reversed(neue) if tage_seit(v.get("vehicleCreatedAt"), tag) >= STANDZEIT]
@@ -659,6 +772,10 @@ def postzeiten(wochentag, neue):
     return sorted(WOCHE[wochentag][:2 if neue >= VIELE_NEUE else 1])
 
 
+def reel_dran(wochentag, zeiten, zeit):
+    return wochentag in REEL_TAGE and zeit == zeiten[-1]
+
+
 def tagesvorschlag(sofort, zustand):
     if not zustand.get("instagram_ok") or len(zustand["offen"]) >= MAX_OFFEN:
         return False
@@ -669,11 +786,13 @@ def tagesvorschlag(sofort, zustand):
     zeiten = zustand["tag"].setdefault("zeiten", postzeiten(jetzt().weekday(), len(neue)))
     if zustand["tag"]["anzahl"] >= sum(jetzt().hour >= POSTZEITEN[z] for z in zeiten):
         return False
-    for v, post in reihenfolge(sofort, zustand, heute_datum(), zeiten[zustand["tag"]["anzahl"]]):
+    zeit = zeiten[zustand["tag"]["anzahl"]]
+    als_reel = reel_dran(jetzt().weekday(), zeiten, zeit)
+    for v, post in reihenfolge(sofort, zustand, heute_datum(), zeit, als_reel):
         nr = v["internalNumber"]
         if not post:
             try:
-                vorschlagen(v, zustand)
+                vorschlagen(v, zustand, als_reel=als_reel)
                 zustand["tag"]["anzahl"] += 1
                 return True
             except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
@@ -683,7 +802,8 @@ def tagesvorschlag(sofort, zustand):
         tage = tage_seit(post["datum"], heute_datum())
         try:
             vorschlagen(v, zustand, f"🔁 {nr} ist noch nicht verkauft, der letzte Beitrag ist {tage} Tage her. "
-                        "Hier ist eine neue Variante:", runde=post.get("runde", 0) + 1, wiederholung=True)
+                        "Hier ist eine neue Variante:", runde=post.get("runde", 0) + 1, wiederholung=True,
+                        als_reel=als_reel)
             zustand["tag"]["anzahl"] += 1
             return True
         except Unvollstaendig as fehler:
@@ -702,16 +822,19 @@ def wochenplan(sofort, zustand):
     anzahl_neue = rest = len(neue_fahrzeuge(sofort, zustand))
     for i, name in enumerate(("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")):
         tag = (heute + timedelta(days=i)).date().isoformat()
-        for zeit in postzeiten(i, rest):
-            v, post = next((p for p in reihenfolge(sofort, zustand, tag, zeit) if p[0]["internalNumber"] not in dran),
+        zeiten = postzeiten(i, rest)
+        for zeit in zeiten:
+            v, post = next((p for p in reihenfolge(sofort, zustand, tag, zeit, reel_dran(i, zeiten, zeit))
+                            if p[0]["internalNumber"] not in dran),
                            (None, None))
             if v:
                 rest -= not post
                 dran.add(v["internalNumber"])
-                zeilen.append(f"{name} {zeit} Uhr {'🔁' if post else '🆕'} {daten(v)['name']} ({v['internalNumber']})")
+                zeilen.append(f"{name} {zeit} Uhr {'🔁' if post else '🆕'}{'🎬' if reel_dran(i, zeiten, zeit) else ''} "
+                              f"{daten(v)['name']} ({v['internalNumber']})")
     meldung(f"📅 Plan für diese Woche\nNoch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
             + ("\n".join(zeilen) or "Diese Woche ist nichts dran.")
-            + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text. Neuzugänge rutschen nach vorn. "
+            + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text, 🎬 als Reel. Neuzugänge rutschen nach vorn. "
             "Du bekommst jeden Vorschlag wie gewohnt zur Freigabe.")
 
 
@@ -793,7 +916,7 @@ def freigeben(post, kennung, zustand, mit_story):
         except Exception as fehler:
             story += f"\n⚠️ Facebook hat nicht geklappt: {grund_text(fehler)}"
             if isinstance(fehler, RuntimeError):
-                zustand["facebook_offen"][media_id] = {f: post.get(f) for f in ("nr", "cap", "fb_text", "bilder")}
+                zustand["facebook_offen"][media_id] = {f: post.get(f) for f in ("nr", "cap", "fb_text", "bilder", "video")}
                 story += "\nIch versuche es beim nächsten Lauf noch einmal."
     meldung(f"{nr} ist auf Instagram online. ✅{story}\n{link}".strip(), zustand)
     for alt_id, p in alte.items():
@@ -838,6 +961,10 @@ def aufraeumen(nr, zustand, loeschen):
 def antwort_verarbeiten(text, gesendet, zustand):
     aktion, _, nr = text.partition(" · ")
     aktion = POSTEN_ALT.get(aktion, aktion)
+    if wunsch := re.fullmatch(r"reel\s+(?:s\.?\s*)?(\d{4,6})", text, re.I):
+        zustand["reelwunsch"] = f"S.{wunsch[1]}"
+        meldung(f"🎬 Ich baue ein Reel zu S.{wunsch[1]}. Das dauert etwa zehn Minuten.")
+        return
     plan = re.fullmatch(re.escape(PLANEN) + r"(Heute|Morgen) \d+ Uhr", aktion)
     if aktion in (LOESCHEN, ERLEDIGT):
         aufraeumen(nr, zustand, aktion == LOESCHEN)
@@ -888,6 +1015,8 @@ def auf_antwort_warten(zustand, wach):
         if time.time() >= ende and not bald:
             break
         antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50)
+        if reelwunsch(zustand):
+            ende = time.time() + WARTEN
 
 
 def main():
@@ -904,7 +1033,11 @@ def main():
     facebook_nachholen(zustand, aktuell)
     da = antworten(zustand)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
     wunsch = env("FAHRZEUGNUMMER").upper()
-    if wunsch:
+    if wunsch.startswith("REEL "):
+        zustand["reelwunsch"] = wunsch.removeprefix("REEL ").strip()
+    if reelwunsch(zustand):
+        neu = True
+    elif wunsch and not wunsch.startswith("REEL "):
         neu = False
         v = next((v for v in sofort if v["internalNumber"].upper() == wunsch), None)
         if v:
@@ -921,6 +1054,7 @@ def main():
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
     auf_antwort_warten(zustand, neu or da)
+    videos_aufraeumen(zustand)
     speichern(zustand)
 
 
