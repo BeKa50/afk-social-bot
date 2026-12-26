@@ -299,32 +299,28 @@ def fotobild(foto):
     return f'<img src="{foto}" style="width:1080px;height:1350px;object-fit:contain">'
 
 
-def statusbild(v, d, foto, story):
-    """WhatsApp-Status und Instagram-Story: Beschreibung steht im Bild, oben und unten bleibt Platz für die Bedienung.
-    Die Story verweist im Bild auf den Beitrag, weil Instagram Links in Stories nur in der App erlaubt."""
+def statusbild(v, d, foto):
+    """WhatsApp-Status: Beschreibung steht im Bild. Oben und unten bleibt Platz für die WhatsApp-Bedienung."""
     e = html.escape
     felder = [("Erstzulassung", d["ez"].removeprefix("EZ ")), ("Kilometerstand", d["km"]), ("Leistung", d["ps"]),
               ("Getriebe", d["getriebe"]), ("Kraftstoff", d["sprit"]), ("Farbe", v.get("exteriorColorName") or "")]
     werte = "".join(f"<div><small>{n}</small><b>{e(w)}</b></div>" for n, w in felder if w)
     extras = f'<div class="grau name" style="font-weight:normal;font-size:34px;margin-top:10px">{e(d["extras"])}</div>' if d["extras"] else ""
     wltp = f'<div class="grau" style="font-size:26px;margin-top:20px">{e(d["wltp"])}</div>' if d["wltp"] else ""
-    hinweis = ('<div style="background:#fff;color:#16181b;font-weight:bold;font-size:30px;line-height:1.25;text-align:center;'
-               'padding:16px 28px;border-radius:14px">Alle Bilder im Beitrag<br>auf unserem Profil</div>') if story else ""
     return f"""<div style="height:140px"></div>
 <div class="foto"><img src="{foto}"></div>
 <div class="feld" style="justify-content:flex-start;padding-top:36px"><div class="name" style="font-size:56px">{e(d['name'])}</div>{extras}
 <div class="werte">{werte}</div>
-<div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:92px;white-space:nowrap">{eur(v['price'])}</b>{hinweis}</div>
+<div><b style="font-size:92px">{eur(v['price'])}</b></div>
 <div class="grau" style="font-size:28px">{e(d['steuer'])}</div>{wltp}</div>"""
 
 
-def seite(v, nr, hoch="", titel=False):
-    """hoch: "status" für WhatsApp, "story" für Instagram, sonst ein Bild für den Beitrag."""
+def seite(v, nr, story=False, titel=False):
     d = daten(v)
-    hoehe = 1920 if hoch else 1350
+    hoehe = 1920 if story else 1350
     foto = html.escape(v["images"][nr - 1]["full"])
-    if hoch:
-        inhalt = statusbild(v, d, foto, hoch == "story")
+    if story:
+        inhalt = statusbild(v, d, foto)
     elif titel:
         inhalt = titelbild(v, d, foto)
     else:
@@ -341,17 +337,17 @@ def bilder_erzeugen(v, runde=0):
     titelfotos = [n for n in TITELFOTOS if n in fotos]
     titel = titelfotos[runde % len(titelfotos)]
     fotos.sort(key=lambda n: n != titel)  # Titelfoto nach vorn, Rest bleibt in der Reihenfolge
-    auftraege = [(n, "") for n in fotos] + [(titel, "story"), (titel, "status")]
+    auftraege = [(n, False) for n in fotos] + [(titel, True)]
     dateien = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for nr, hoch in auftraege:
-            inhalt, hoehe = seite(v, nr, hoch, titel=nr == titel)
+        for nr, story in auftraege:
+            inhalt, hoehe = seite(v, nr, story, titel=nr == titel)
             page = browser.new_page(viewport={"width": 1080, "height": hoehe})
             page.set_content(inhalt, wait_until="networkidle", timeout=60000)
             if not page.evaluate("[...document.images].every(i => i.complete && i.naturalWidth)"):
                 raise Unvollstaendig(f"{v['internalNumber']}: Foto {nr} konnte nicht geladen werden.")
-            datei = BILDER / f"{stamm}-{hoch or nr}.jpg"
+            datei = BILDER / f"{stamm}-{'status' if story else nr}.jpg"
             page.screenshot(path=str(datei), type="jpeg", quality=92)
             page.close()
             dateien.append(datei.as_posix())
@@ -416,7 +412,7 @@ def beitrag_vorbereiten(ich, post):
 
 
 def story_posten(ich, post):
-    container = ig("POST", f"{ich}/media", media_type="STORIES", image_url=bild_url(post.get("story") or post["status"]))["id"]
+    container = ig("POST", f"{ich}/media", media_type="STORIES", image_url=bild_url(post["status"]))["id"]
     warte(container)
     ig("POST", f"{ich}/media_publish", creation_id=container)
 
@@ -522,7 +518,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     dateien = bilder_erzeugen(v, runde)
     if hinweis:
         meldung(hinweis)
-    for datei in dateien[:-2]:
+    for datei in dateien[:-1]:
         with open(datei, "rb") as f:
             tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
     meldung(cap)
@@ -534,8 +530,8 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
     zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link),
-                                "bilder": dateien[:-2],
-                                "story": dateien[-2], "status": dateien[-1], "stand": stand(v),
+                                "bilder": dateien[:-1],
+                                "status": dateien[-1], "stand": stand(v),
                                 "runde": runde, "wiederholung": wiederholung}
     meldung(f"Fahrzeug {nr} posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
