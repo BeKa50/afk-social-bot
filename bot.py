@@ -361,11 +361,11 @@ def facebook_login():
     return env("INSTAGRAM_TOKEN").startswith("EA")
 
 
-def ig(methode, pfad, **werte):
+def ig(methode, pfad, dateien=None, **werte):
     server = "graph.facebook.com" if facebook_login() else "graph.instagram.com"
     werte.setdefault("access_token", env("INSTAGRAM_TOKEN"))
     ziel = {"data": werte} if methode == "POST" else {"params": werte}
-    return antwort(requests.request(methode, f"https://{server}/v26.0/{pfad}", timeout=90, **ziel),
+    return antwort(requests.request(methode, f"https://{server}/v26.0/{pfad}", timeout=90, files=dateien, **ziel),
                    "Meta" if facebook_login() else "Instagram")
 
 
@@ -418,12 +418,39 @@ def story_posten(ich, post):
 
 
 def facebook_posten(k, post):
-    """Titelbild, zwei weitere Fotos und ein Innenfoto als ein Beitrag auf der Facebook-Seite."""
-    bilder = post["bilder"][:4]
-    fotos = [ig("POST", f"{k['seite']}/photos", url=bild_url(b), published="false",
-                access_token=k["seitentoken"])["id"] for b in bilder]
+    """Titelbild, zwei weitere Fotos und ein Innenfoto als ein Beitrag auf der Facebook-Seite.
+    Die Bilder werden direkt hochgeladen, weil Facebook sie von GitHub nicht zuverlässig abholt."""
+    fotos = [ig("POST", f"{k['seite']}/photos", published="false", access_token=k["seitentoken"],
+                dateien={"source": (Path(b).name, Path(b).read_bytes(), "image/jpeg")})["id"]
+             for b in post["bilder"][:4]]
     return ig("POST", f"{k['seite']}/feed", message=post.get("fb_text") or post["cap"], access_token=k["seitentoken"],
               attached_media=json.dumps([{"media_fbid": f} for f in fotos]))["id"]
+
+
+def facebook_nachholen(zustand, aktuell):
+    """Holt Facebook-Beiträge nach, die Meta abgelehnt hat (höchstens drei Versuche)."""
+    for media_id, post in list(zustand["facebook_offen"].items()):
+        nr, online = post["nr"], zustand["gepostet"].get(media_id)
+        v = aktuell.get(nr)
+        if not online or not v or stand(v) != online.get("stand"):  # verkauft, geändert oder ersetzt
+            del zustand["facebook_offen"][media_id]
+            continue
+        try:
+            k = konto()
+            if not k.get("seite"):
+                return
+            online["facebook"] = facebook_posten(k, post)
+        except RuntimeError as fehler:  # Meta hat eindeutig abgelehnt, ein neuer Versuch ist gefahrlos
+            post["versuche"] = post.get("versuche", 0) + 1
+            if post["versuche"] < 3:
+                continue
+            meldung(f"⚠️ {nr} konnte nicht auf Facebook gepostet werden: {grund_text(fehler)}")
+        except Exception as fehler:  # Ausgang unklar, deshalb nicht wiederholen
+            meldung(f"{nr}: Unklar, ob der Facebook-Beitrag online ist ({grund_text(fehler)}). Bitte dort nachsehen.")
+        else:
+            meldung(f"{nr} ist jetzt auch auf Facebook online. ✅\nhttps://www.facebook.com/{online['facebook']}")
+        del zustand["facebook_offen"][media_id]
+        speichern(zustand)
 
 
 def instagram_pruefen(zustand):
@@ -656,6 +683,9 @@ def freigeben(post, kennung, zustand, aktuell, mit_story):
             story += " Auf Facebook auch."
         except Exception as fehler:
             story += f"\n⚠️ Facebook hat nicht geklappt: {grund_text(fehler)}"
+            if isinstance(fehler, RuntimeError):
+                zustand["facebook_offen"][media_id] = {f: post.get(f) for f in ("nr", "cap", "fb_text", "bilder")}
+                story += "\nIch versuche es beim nächsten Lauf noch einmal."
     meldung(f"{nr} ist auf Instagram online. ✅{story}\n{link}".strip(), zustand)
     for alt_id, p in alte.items():
         loeschen_anbieten(zustand, alt_id, p, f"Der alte Beitrag zu {nr} ist noch online.")
@@ -737,12 +767,13 @@ def main():
     zustand.pop("bekannt", None)
     zustand.setdefault("offset", 0)
     zustand.setdefault("abgelehnt", [])
-    for feld in ("offen", "gepostet", "loeschen", "zurueckgestellt"):
+    for feld in ("offen", "gepostet", "loeschen", "zurueckgestellt", "facebook_offen"):
         zustand.setdefault(feld, {})
     instagram_pruefen(zustand)
     alle = alle_fahrzeuge()
     sofort = [v for v in alle if verfuegbar(v)]
     aktuell = {v["internalNumber"]: v for v in sofort}
+    facebook_nachholen(zustand, aktuell)
     antworten(zustand, aktuell)
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch:
