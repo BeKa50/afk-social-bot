@@ -10,6 +10,7 @@ import requests
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
+MIN_FOTOS = 15                    # weniger Fotos heißt: nur vorläufig fotografiert, noch nicht aufbereitet
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
 POSTZEITEN = {12: 11, 19: 17}     # Uhrzeit, zu der geplante Beiträge online gehen: Stunde, ab der der Vorschlag kommt
@@ -552,7 +553,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     kennung = str(int(time.time()))
     zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link),
                                 "bilder": dateien[:-1],
-                                "status": dateien[-1], "stand": stand(v),
+                                "status": dateien[-1], "stand": stand(v), "fotos": len(v["images"]),
                                 "runde": runde, "wiederholung": wiederholung}
     meldung(f"Fahrzeug {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
@@ -603,6 +604,8 @@ def aenderung_vorschlagen(sofort, zustand):
             continue
         neu = stand(v)
         anders = unterschiede(posts[-1]["stand"], neu)  # letzter bekannter Stand
+        if posts[-1].get("fotos", MIN_FOTOS) < MIN_FOTOS <= len(v["images"]):
+            anders.append("Die endgültigen Fotos sind da")
         if not anders:
             continue
         try:
@@ -611,7 +614,7 @@ def aenderung_vorschlagen(sofort, zustand):
             return True
         except Unvollstaendig as fehler:
             meldung(f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + f"\n\nKein neuer Vorschlag möglich. {fehler}")
-            posts[-1]["stand"] = neu
+            posts[-1]["stand"], posts[-1]["fotos"] = neu, len(v["images"])
     return False
 
 
@@ -619,7 +622,7 @@ def neue_fahrzeuge(sofort, zustand):
     """Noch nie gepostete Fahrzeuge, die neuesten zuerst."""
     erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
     return [v for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)
-            if v["internalNumber"] not in erledigt and zustand["zurueckgestellt"].get(v["internalNumber"]) != stand(v)]
+            if v["internalNumber"] not in erledigt and len(v["images"]) >= MIN_FOTOS and zustand["zurueckgestellt"].get(v["internalNumber"]) != stand(v)]
 
 
 def tage_seit(datum, tag):
@@ -769,6 +772,7 @@ def freigeben(post, kennung, zustand, mit_story):
     alte = {m: p for m, p in zustand["gepostet"].items() if p["nr"] == nr}
     zustand["gepostet"] = {m: p for m, p in zustand["gepostet"].items() if p["nr"] != nr}
     zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(),
+                                      "fotos": post.get("fotos", MIN_FOTOS),
                                       "runde": post.get("runde", 0)}
     story = ""
     if mit_story and post.get("status"):
@@ -800,7 +804,7 @@ def ablehnen(post, kennung, zustand):
     del zustand["offen"][kennung]
     schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == nr]
     for p in schon_online:  # dieselbe Änderung nicht noch einmal vorschlagen
-        p["stand"] = post.get("stand")
+        p["stand"], p["fotos"] = post.get("stand"), post.get("fotos", MIN_FOTOS)
         if post.get("wiederholung"):  # erst nach der nächsten Frist wieder fragen
             p["datum"] = heute_datum()
     if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
