@@ -217,7 +217,7 @@ def fahrzeuglink(v):
     return f"{WEBSEITE}/angebote/{teil(marke)}/{teil(marke + ' ' + v['modelName'] + ' ' + v['title'])}/{nr}/", False
 
 
-def beitragstext(v, runde=0):
+def beitragstext(v, runde=0, link=""):
     d = daten(v)
     f = d["fin"]
     finanz = ""
@@ -241,7 +241,8 @@ def beitragstext(v, runde=0):
         block(zeile(d["ez"], d["km"], d["ps"], d["getriebe"]),
               f"Barpreis: {eur(v['price'])}, {d['steuer']}",
               f"UPE: {eur(d['upe'])} ¹" if d["upe"] else ""),
-        f"Infos und Probefahrt: www.afkonline.de, Nr. {v['internalNumber']}",
+        f"Alle Infos, Bilder und Anfrage: {link}" if link
+        else f"Infos und Probefahrt: www.afkonline.de, Nr. {v['internalNumber']}",
         " ".join(dict.fromkeys("#" + t for t in tags if t)),
         d["wltp"],
         "¹ Ehemaliger Neupreis (Unverbindliche Preisempfehlung des Herstellers am Tag der Erstzulassung). "
@@ -348,23 +349,31 @@ def bilder_erzeugen(v, runde=0):
 
 # ---------- Instagram ----------
 def facebook_login():
-    """Token aus dem Facebook-Login beginnen mit EA. Nur damit erlaubt Instagram das Löschen von Beiträgen."""
+    """Token aus dem Facebook-Login beginnen mit EA. Nur damit gehen Facebook-Beiträge und das Löschen."""
     return env("INSTAGRAM_TOKEN").startswith("EA")
 
 
 def ig(methode, pfad, **werte):
     server = "graph.facebook.com" if facebook_login() else "graph.instagram.com"
-    werte["access_token"] = env("INSTAGRAM_TOKEN")
+    werte.setdefault("access_token", env("INSTAGRAM_TOKEN"))
     ziel = {"data": werte} if methode == "POST" else {"params": werte}
-    return antwort(requests.request(methode, f"https://{server}/v26.0/{pfad}", timeout=90, **ziel), "Instagram")
+    return antwort(requests.request(methode, f"https://{server}/v26.0/{pfad}", timeout=90, **ziel),
+                   "Meta" if facebook_login() else "Instagram")
 
 
 def konto():
+    """Instagram-Konto und, falls verbunden, die Facebook-Seite mit ihrem eigenen Token."""
     if not facebook_login():
-        return ig("GET", "me", fields="user_id")["user_id"]
-    for seite_ in ig("GET", "me/accounts", fields="instagram_business_account{id,username}")["data"]:
-        if seite_.get("instagram_business_account", {}).get("username") == "afk_automobile":
-            return seite_["instagram_business_account"]["id"]
+        return {"ig": ig("GET", "me", fields="user_id")["user_id"]}
+    felder = "id,name,access_token,instagram_business_account{id,username}"
+    try:
+        seiten = ig("GET", "me/accounts", fields=felder)["data"]
+    except RuntimeError:  # das Token gehört direkt zur Seite statt zu einer Person
+        seiten = [ig("GET", "me", fields="id,name,instagram_business_account{id,username}")]
+    for s in seiten:
+        if s.get("instagram_business_account", {}).get("username") == "afk_automobile":
+            return {"ig": s["instagram_business_account"]["id"], "seite": s["id"], "name": s.get("name", ""),
+                    "seitentoken": s.get("access_token") or env("INSTAGRAM_TOKEN")}
     raise RuntimeError("Instagram: afk_automobile ist mit keiner freigegebenen Facebook-Seite verbunden.")
 
 
@@ -400,11 +409,20 @@ def story_posten(ich, post):
     ig("POST", f"{ich}/media_publish", creation_id=container)
 
 
+def facebook_posten(k, post):
+    """Titelbild, zwei weitere Fotos und ein Innenfoto als ein Beitrag auf der Facebook-Seite."""
+    bilder = post["bilder"][:4]
+    fotos = [ig("POST", f"{k['seite']}/photos", url=bild_url(b), published="false",
+                access_token=k["seitentoken"])["id"] for b in bilder]
+    return ig("POST", f"{k['seite']}/feed", message=post.get("fb_text") or post["cap"], access_token=k["seitentoken"],
+              attached_media=json.dumps([{"media_fbid": f} for f in fotos]))["id"]
+
+
 def instagram_pruefen(zustand):
     """Prüft die Verbindung und meldet nur, wenn sich etwas geändert hat."""
     vorher = zustand.get("instagram_ok", False)
     try:
-        konto()
+        k = konto()
         jetzt = True
     except RuntimeError as fehler:
         jetzt, grund = False, str(fehler)
@@ -414,7 +432,8 @@ def instagram_pruefen(zustand):
     heute = heute_datum()
     if jetzt and not vorher:
         zustand["instagram_seit"] = heute
-        meldung("Instagram ist verbunden. ✅ Ab jetzt schlage ich dir täglich "
+        dazu = f" Die Facebook-Seite „{k['name']}“ auch." if k.get("seite") else ""
+        meldung(f"Instagram ist verbunden. ✅{dazu} Ab jetzt schlage ich dir täglich "
                 f"{len(UHRZEITEN)} Fahrzeuge aus dem Bestand vor.")
     elif vorher and not jetzt:
         meldung(f"⚠️ Instagram ist nicht mehr verbunden, das Token muss erneuert werden.\n{grund}")
@@ -475,14 +494,16 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
-    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1], "status": dateien[-1], "stand": stand(v),
+    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link),
+                                "bilder": dateien[:-1],
+                                "status": dateien[-1], "stand": stand(v),
                                 "runde": runde, "wiederholung": wiederholung}
-    meldung(f"Fahrzeug {nr} auf Instagram posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
+    meldung(f"Fahrzeug {nr} posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
 
 def loeschen_anbieten(zustand, media_id, post, text):
-    zustand["loeschen"][media_id] = {"nr": post["nr"], "link": post.get("link", "")}
+    zustand["loeschen"][media_id] = {"nr": post["nr"], "link": post.get("link", ""), "facebook": post.get("facebook")}
     meldung(text + (" Soll ich ihn löschen?" if facebook_login() else " Bitte lösche ihn in Instagram.") +
             f"\n{post.get('link', '')}", zustand)
 
@@ -506,7 +527,7 @@ def verkauft_melden(alle, zustand):
             del zustand["offen"][kennung]
             meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.", zustand)
         else:
-            loeschen_anbieten(zustand, kennung, post, f"🏁 {nr} {grund}.\nDer Instagram-Beitrag ist noch online.")
+            loeschen_anbieten(zustand, kennung, post, f"🏁 {nr} {grund}.\nDer Beitrag ist noch online.")
 
 
 def aenderung_vorschlagen(sofort, zustand):
@@ -587,7 +608,8 @@ def freigeben(post, kennung, zustand, aktuell, mit_story):
     del zustand["offen"][kennung]
     speichern(zustand)  # zuerst merken, damit nichts doppelt gepostet wird
     try:
-        ich = konto()
+        k = konto()
+        ich = k["ig"]
         container = beitrag_vorbereiten(ich, post)
     except Exception as fehler:  # hier ist noch nichts online
         zustand["offen"][kennung] = post
@@ -613,7 +635,13 @@ def freigeben(post, kennung, zustand, aktuell, mit_story):
             story = " Die Story auch."
         except Exception as fehler:
             story = f"\n⚠️ Die Story hat nicht geklappt: {grund_text(fehler)}"
-    meldung(f"{nr} ist online. ✅{story}\n{link}".strip(), zustand)
+    if k.get("seite"):
+        try:
+            zustand["gepostet"][media_id]["facebook"] = facebook_posten(k, post)
+            story += " Auf Facebook auch."
+        except Exception as fehler:
+            story += f"\n⚠️ Facebook hat nicht geklappt: {grund_text(fehler)}"
+    meldung(f"{nr} ist auf Instagram online. ✅{story}\n{link}".strip(), zustand)
     for alt_id, p in alte.items():
         loeschen_anbieten(zustand, alt_id, p, f"Der alte Beitrag zu {nr} ist noch online.")
 
@@ -640,6 +668,10 @@ def aufraeumen(nr, zustand, loeschen):
     for media_id in [m for m, p in zustand["loeschen"].items() if p["nr"] == nr]:
         if loeschen:
             try:
+                eintrag = zustand["loeschen"][media_id]
+                if eintrag.get("facebook"):
+                    ig("DELETE", eintrag["facebook"], access_token=konto()["seitentoken"])
+                    eintrag["facebook"] = None  # beim nächsten Versuch nicht noch einmal
                 ig("DELETE", media_id)
             except Exception as fehler:
                 meldung(f"Löschen hat nicht geklappt: {grund_text(fehler)}", zustand)
