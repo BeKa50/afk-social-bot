@@ -1,5 +1,5 @@
 """AFK Social Media Bot für GitHub Actions.
-Jeder Lauf: 1) Klicks in Telegram abarbeiten  2) verkaufte Fahrzeuge melden
+Jeder Lauf: 1) Antworten aus Telegram abarbeiten  2) verkaufte Fahrzeuge melden
 3) geänderte Fahrzeuge oder das nächste Fahrzeug des Tages vorschlagen  4) kurz auf Antwort warten.
 """
 import hashlib, html, json, os, re, subprocess, time
@@ -15,6 +15,8 @@ WEBSEITE = "https://www.afkonline.de"
 UHRZEITEN = [11, 17]              # ab diesen Stunden kommt täglich je ein Fahrzeug aus dem Bestand
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
+POSTEN, NUR_BEITRAG, ABLEHNEN = "✅ Beitrag + Story", "Nur Beitrag", "❌ Ablehnen"
+LOESCHEN, ERLEDIGT = "🗑 Beitrag löschen", "👌 Erledigt"
 ZUSTAND = Path("zustand.json")
 BILDER = Path("bilder")
 
@@ -40,7 +42,24 @@ def tg(methode, files=None, **daten):
     return antwort(requests.post(url, data=daten, files=files, timeout=90), "Telegram")["result"]
 
 
-def meldung(text, **extra):
+def tasten(zustand):
+    """Tasten unter dem Telegram-Eingabefeld, passend zu allem, was gerade offen ist.
+    Bewusst keine Knöpfe an der Nachricht: Solche Klicks verwirft Telegram nach 150 Sekunden,
+    normale Nachrichten (die diese Tasten senden) bleiben 24 Stunden für den nächsten Lauf liegen."""
+    zeilen = []
+    for post in zustand["offen"].values():
+        nr = post["nr"]
+        zeilen += [[f"{POSTEN} · {nr}"], [f"{NUR_BEITRAG} · {nr}", f"{ABLEHNEN} · {nr}"]]
+    for nr in dict.fromkeys(p["nr"] for p in zustand["loeschen"].values()):
+        zeilen.append(([f"{LOESCHEN} · {nr}"] if facebook_login() else []) + [f"{ERLEDIGT} · {nr}"])
+    if not zeilen:
+        return json.dumps({"remove_keyboard": True})
+    return json.dumps({"keyboard": [[{"text": t} for t in z] for z in zeilen],
+                       "resize_keyboard": True, "is_persistent": True})
+
+
+def meldung(text, zustand=None):
+    extra = {"reply_markup": tasten(zustand)} if zustand else {}
     tg("sendMessage", chat_id=env("TELEGRAM_CHAT_ID"), text=text[:4096], **extra)
 
 
@@ -451,20 +470,14 @@ def vorschlagen(v, zustand, hinweis=""):
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
     zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1], "status": dateien[-1], "stand": stand(v)}
-    meldung(f"Fahrzeug {nr} auf Instagram posten?\n(In den nächsten {WARTEN // 60} Minuten reagiere ich sofort, "
-            "danach beim nächsten Lauf, meist innerhalb einer Stunde.)",
-            reply_markup=json.dumps({"inline_keyboard": [
-                [{"text": "✅ Beitrag + Story", "callback_data": "ok:" + kennung}],
-                [{"text": "Nur Beitrag", "callback_data": "nur:" + kennung},
-                 {"text": "❌ Ablehnen", "callback_data": "no:" + kennung}]]}))
+    meldung(f"Fahrzeug {nr} auf Instagram posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
+            "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
 
-def beitrag_knoepfe(nr, media_id, link):
-    zeilen = [[{"text": "Beitrag öffnen", "url": link}]] if link else []
-    if facebook_login():
-        zeilen.append([{"text": "🗑 Beitrag löschen", "callback_data": f"del:{media_id}"}])
-    zeilen.append([{"text": "Erledigt" if not facebook_login() else "Online lassen", "callback_data": f"weg:{media_id}"}])
-    return json.dumps({"inline_keyboard": zeilen})
+def loeschen_anbieten(zustand, media_id, post, text):
+    zustand["loeschen"][media_id] = {"nr": post["nr"], "link": post.get("link", "")}
+    meldung(text + (" Soll ich ihn löschen?" if facebook_login() else " Bitte lösche ihn in Instagram.") +
+            f"\n{post.get('link', '')}", zustand)
 
 
 # ---------- Verkauft, geändert, nächstes Fahrzeug ----------
@@ -484,11 +497,9 @@ def verkauft_melden(alle, zustand):
                  "ist reserviert" if v.get("reservedUntil") else "ist nicht mehr sofort verfügbar")
         if kennung in zustand["offen"]:
             del zustand["offen"][kennung]
-            meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.")
+            meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.", zustand)
         else:
-            meldung(f"🏁 {nr} {grund}.\nDer Instagram-Beitrag ist noch online" +
-                    (". Soll ich ihn löschen?" if facebook_login() else ", bitte in Instagram löschen."),
-                    reply_markup=beitrag_knoepfe(nr, kennung, post.get("link")))
+            loeschen_anbieten(zustand, kennung, post, f"🏁 {nr} {grund}.\nDer Instagram-Beitrag ist noch online.")
 
 
 def aenderung_vorschlagen(sofort, zustand):
@@ -535,13 +546,16 @@ def tagesvorschlag(sofort, zustand):
     return False
 
 
-# ---------- Klicks in Telegram ----------
-def freigeben(post, kennung, zustand, mit_story):
-    """Gibt True zurück, wenn der Vorschlag abgeschlossen ist."""
+# ---------- Antworten aus Telegram ----------
+def freigeben(post, kennung, zustand, aktuell, mit_story):
     nr = post["nr"]
     if not zustand.get("instagram_ok"):
-        meldung(f"Instagram ist noch nicht verbunden. {nr} bleibt offen, du kannst später noch einmal tippen.")
-        return False
+        meldung(f"Instagram ist noch nicht verbunden. {nr} bleibt offen, du kannst später noch einmal tippen.", zustand)
+        return
+    v = aktuell.get(nr)
+    if not v or stand(v) != post.get("stand"):  # nie mit veraltetem Preis posten
+        meldung(f"{nr} ist inzwischen geändert oder nicht mehr verfügbar und wurde nicht gepostet. Ich melde mich dazu.", zustand)
+        return
     del zustand["offen"][kennung]
     speichern(zustand)  # zuerst merken, damit nichts doppelt gepostet wird
     try:
@@ -549,13 +563,13 @@ def freigeben(post, kennung, zustand, mit_story):
         container = beitrag_vorbereiten(ich, post)
     except Exception as fehler:  # hier ist noch nichts online
         zustand["offen"][kennung] = post
-        meldung(f"{nr} nicht gepostet: {grund_text(fehler)}\nDer Vorschlag bleibt offen, tippe später noch einmal.")
-        return False
+        meldung(f"{nr} nicht gepostet: {grund_text(fehler)}\nDer Vorschlag bleibt offen, tippe später noch einmal.", zustand)
+        return
     try:
         media_id = ig("POST", f"{ich}/media_publish", creation_id=container)["id"]
     except Exception as fehler:
-        meldung(f"{nr}: Unklar, ob der Beitrag online ist ({grund_text(fehler)}). Bitte auf Instagram nachsehen.")
-        return True
+        meldung(f"{nr}: Unklar, ob der Beitrag online ist ({grund_text(fehler)}). Bitte auf Instagram nachsehen.", zustand)
+        return
     try:
         link = ig("GET", media_id, fields="permalink").get("permalink", "")
     except Exception:
@@ -570,74 +584,74 @@ def freigeben(post, kennung, zustand, mit_story):
             story = " Die Story auch."
         except Exception as fehler:
             story = f"\n⚠️ Die Story hat nicht geklappt: {grund_text(fehler)}"
-    meldung(f"{nr} ist online. ✅{story}\n{link}".strip())
+    meldung(f"{nr} ist online. ✅{story}\n{link}".strip(), zustand)
     for alt_id, p in alte.items():
-        meldung(f"Der alte Beitrag zu {nr} ist noch online" +
-                (". Soll ich ihn löschen?" if facebook_login() else ", bitte in Instagram löschen."),
-                reply_markup=beitrag_knoepfe(nr, alt_id, p.get("link")))
-    return True
+        loeschen_anbieten(zustand, alt_id, p, f"Der alte Beitrag zu {nr} ist noch online.")
 
 
 def grund_text(fehler):
     return str(fehler) if isinstance(fehler, RuntimeError) else type(fehler).__name__
 
 
-def klick(q, zustand):
-    """Verarbeitet einen Klick. True heißt: Die Knöpfe können weg."""
-    aktion, _, kennung = q.get("data", "").partition(":")
-    if aktion in ("del", "weg"):
-        post = zustand["gepostet"].get(kennung)
-        if aktion == "del":
-            try:
-                ig("DELETE", kennung)
-            except Exception as fehler:
-                meldung(f"Löschen hat nicht geklappt: {grund_text(fehler)}")
-                return False
-            meldung(f"Der Beitrag{' zu ' + post['nr'] if post else ''} ist gelöscht. 🗑")
-        zustand["gepostet"].pop(kennung, None)
-        return True
-    post = zustand["offen"].get(kennung)
-    if not post:
-        meldung("Dieser Vorschlag ist nicht mehr aktuell.")
-        return True
-    if aktion in ("ok", "nur"):
-        return freigeben(post, kennung, zustand, aktion == "ok")
+def ablehnen(post, kennung, zustand):
+    nr = post["nr"]
     del zustand["offen"][kennung]
-    schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == post["nr"]]
+    schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == nr]
     for p in schon_online:  # dieselbe Änderung nicht noch einmal vorschlagen
         p["stand"] = post.get("stand")
     if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
-        zustand["abgelehnt"].append(post["nr"])
-    meldung(f"{post['nr']} abgelehnt.")
-    return True
+        zustand["abgelehnt"].append(nr)
+    meldung(f"{nr} abgelehnt.", zustand)
 
 
-def klicks(zustand, warten=0):
-    """Holt neue Klicks ab. Gibt True zurück, wenn etwas dabei war."""
-    updates = tg("getUpdates", offset=zustand["offset"], timeout=warten, allowed_updates=json.dumps(["callback_query"]))
-    for u in updates:
-        zustand["offset"] = u["update_id"] + 1
-        q = u.get("callback_query")
-        if not q or str(q["from"]["id"]) != env("TELEGRAM_CHAT_ID"):
-            continue
-        try:
-            tg("answerCallbackQuery", callback_query_id=q["id"], text="Wird erledigt …")
-        except RuntimeError:
-            pass  # Klick ist schon zu alt für die kurze Einblendung
-        fertig = klick(q, zustand)
-        speichern(zustand)
-        if fertig and q.get("message"):
+def aufraeumen(nr, zustand, loeschen):
+    """Beiträge zu verkauften oder ersetzten Fahrzeugen löschen oder abhaken."""
+    for media_id in [m for m, p in zustand["loeschen"].items() if p["nr"] == nr]:
+        if loeschen:
             try:
-                tg("editMessageReplyMarkup", chat_id=q["message"]["chat"]["id"], message_id=q["message"]["message_id"])
+                ig("DELETE", media_id)
+            except Exception as fehler:
+                meldung(f"Löschen hat nicht geklappt: {grund_text(fehler)}", zustand)
+                continue
+        del zustand["loeschen"][media_id]
+        zustand["gepostet"].pop(media_id, None)
+        meldung(f"Der Beitrag zu {nr} ist gelöscht. 🗑" if loeschen else f"{nr} ist abgehakt.", zustand)
+
+
+def antwort_verarbeiten(text, zustand, aktuell):
+    aktion, _, nr = text.partition(" · ")
+    if aktion in (LOESCHEN, ERLEDIGT):
+        aufraeumen(nr, zustand, aktion == LOESCHEN)
+    elif aktion in (POSTEN, NUR_BEITRAG, ABLEHNEN):
+        kennung = next((k for k, p in zustand["offen"].items() if p["nr"] == nr), None)
+        if not kennung:
+            meldung(f"Zu {nr} gibt es keinen offenen Vorschlag mehr.", zustand)
+        elif aktion == ABLEHNEN:
+            ablehnen(zustand["offen"][kennung], kennung, zustand)
+        else:
+            freigeben(zustand["offen"][kennung], kennung, zustand, aktuell, aktion == POSTEN)
+
+
+def antworten(zustand, aktuell, warten=0):
+    for u in tg("getUpdates", offset=zustand["offset"], timeout=warten,
+                allowed_updates=json.dumps(["message", "callback_query"])):
+        zustand["offset"] = u["update_id"] + 1
+        if q := u.get("callback_query"):  # Knöpfe aus älteren Nachrichten
+            try:
+                tg("answerCallbackQuery", callback_query_id=q["id"], show_alert="true",
+                   text="Dieser Knopf ist veraltet. Bitte die Tasten unter dem Eingabefeld benutzen.")
             except RuntimeError:
-                pass  # Knöpfe waren schon weg
-    return bool(updates)
+                pass
+        m = u.get("message") or {}
+        if str(m.get("from", {}).get("id")) == env("TELEGRAM_CHAT_ID") and m.get("text"):
+            antwort_verarbeiten(m["text"].strip(), zustand, aktuell)
+        speichern(zustand)
 
 
-def auf_antwort_warten(zustand):
+def auf_antwort_warten(zustand, aktuell):
     ende = time.time() + WARTEN
     while zustand["offen"] and time.time() < ende:
-        klicks(zustand, warten=50)
+        antworten(zustand, aktuell, warten=50)
 
 
 def main():
@@ -645,12 +659,13 @@ def main():
     zustand.pop("bekannt", None)
     zustand.setdefault("offset", 0)
     zustand.setdefault("abgelehnt", [])
-    for feld in ("offen", "gepostet", "zurueckgestellt"):
+    for feld in ("offen", "gepostet", "loeschen", "zurueckgestellt"):
         zustand.setdefault(feld, {})
     instagram_pruefen(zustand)
-    klicks(zustand)
     alle = alle_fahrzeuge()
     sofort = [v for v in alle if verfuegbar(v)]
+    aktuell = {v["internalNumber"]: v for v in sofort}
+    antworten(zustand, aktuell)
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch:
         neu = False
@@ -668,7 +683,7 @@ def main():
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
     if neu:
-        auf_antwort_warten(zustand)
+        auf_antwort_warten(zustand, aktuell)
         speichern(zustand)
 
 
