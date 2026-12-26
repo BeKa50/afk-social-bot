@@ -505,7 +505,9 @@ def video_hochladen(ziel, video, token):
 
 
 def video_container(ich, post, **werte):
-    """Bereitet das Reel als Beitrag oder Story vor. Klappt das direkte Hochladen nicht, holt Meta es selbst ab."""
+    """Bereitet das Reel als Beitrag oder Story vor. Klappt das direkte Hochladen nicht, holt Meta es selbst ab.
+    Instagram verlangt das KI-Label für echt wirkende Videos, die digital erzeugt oder verändert wurden."""
+    werte["is_ai_generated"] = "true"
     try:
         neu = ig("POST", f"{ich}/media", upload_type="resumable", **werte)
         video_hochladen(neu["uri"], video_laden(post["video"]), env("INSTAGRAM_TOKEN"))
@@ -546,7 +548,7 @@ def facebook_posten(k, post):
         pfad, token = f"{k['seite']}/video_reels", k["seitentoken"]
         neu = ig("POST", pfad, upload_phase="start", access_token=token)
         video_hochladen(neu["upload_url"], video_laden(post["video"]), token)
-        ig("POST", pfad, upload_phase="finish", video_id=neu["video_id"], video_state="PUBLISHED",
+        ig("POST", pfad, upload_phase="finish", video_id=neu["video_id"], video_state="PUBLISHED", is_ai_generated="true",
            description=post.get("fb_text") or post["cap"], access_token=token)
         return neu["video_id"]
     fotos = [ig("POST", f"{k['seite']}/photos", published="false", access_token=k["seitentoken"],
