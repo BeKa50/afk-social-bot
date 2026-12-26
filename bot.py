@@ -56,7 +56,7 @@ def fahrzeuge():
         alle += j["data"]
         if not j["data"] or len(alle) >= j["total"]:
             break
-    return [v for v in alle if v.get("deliveryDays") == 0 and v.get("isInStock")
+    return [v for v in alle if v.get("deliveryDays") == 0
             and not v.get("reservedUntil") and v.get("images")]
 
 
