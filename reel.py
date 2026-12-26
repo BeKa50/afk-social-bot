@@ -367,7 +367,6 @@ def vorbereiten(v, d, extras, runde=0):
     zeile = lambda *t: "  ·  ".join(x for x in t if x)
     titel = textbild((v["manufacturerName"].upper(), 50, M, 470, 26), (v["modelName"], 150, D, 620, 0))
     technik = textbild((zeile(motor, d["ps"], getriebe), 50, M, 560, 0))
-    mit = textbild((zeile(*extras[:2]), 46, M, 560, 0))
     hand = zeile("1. Hand" if re.search(r"\b1\. ?Hand\b", text, re.I) else "",
                  "Unfallfrei" if re.search(r"\bunfallfrei\b", text, re.I) else "") or d["km"]
     label = {"felge": hand,
@@ -375,6 +374,8 @@ def vorbereiten(v, d, extras, runde=0):
              "carplay": "Apple CarPlay" if re.search(r"car ?play", text, re.I) else "",
              "cockpit": "Digitales Cockpit" if re.search(r"(digital|virtual|digitales) cockpit|Kombiinstrument digital", text, re.I)
              else d["km"]}
+    gezeigt = [label[k] for k in art]   # nichts doppelt nennen
+    mit = textbild((zeile(*[e for e in extras if e not in gezeigt][:2]), 46, M, 560, 0))
     ez = re.sub(r"EZ \d\d\.(\d\d\.\d{4})", lambda m: "EZ " + m[1].replace(".", "/"), d["ez"])
     preis = f"{v['price']:,.0f}".replace(",", ".") + ",- €"
     ende = textbild((preis, 170, D, 560, 0), (d["steuer"], 36, M, 625, 0), (zeile(ez, d["km"], d["ps"]), 46, M, 1345, 0),
