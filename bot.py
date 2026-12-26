@@ -590,7 +590,8 @@ def verkauft_melden(alle, zustand):
             del zustand["offen"][kennung]
             meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.", zustand)
         else:
-            loeschen_anbieten(zustand, kennung, post, f"🏁 {nr} {grund}.\nDer Beitrag ist noch online.")
+            loeschen_anbieten(zustand, kennung, post, f"🏁 {nr} {grund}.\n"
+                             "Bitte auch im WhatsApp-Kanal löschen, das kann ich nicht.\nDer Beitrag ist noch online.")
 
 
 def aenderung_vorschlagen(sofort, zustand):
