@@ -96,8 +96,16 @@ def alle_fahrzeuge():
     return alle
 
 
+def nur_export(v):
+    """Fahrzeuge, die laut Beschreibung nur an Gewerbe/Export gehen, werden nicht beworben.
+    Der Hinweis „NETTO EXPORT MÖGLICH“ zählt nicht dazu, diese Fahrzeuge sind für alle da."""
+    text = html.unescape(re.sub(r"<[^>]+>", " ", v.get("descriptionHTML") or ""))
+    return bool(v.get("isExportOnly") or re.search(r"\ban\s+(Gewerbe|Händler|Export)", text, re.I))
+
+
 def verfuegbar(v):
-    return bool(v.get("deliveryDays") == 0 and v.get("isInStock") and not v.get("reservedUntil") and v.get("images"))
+    return bool(v.get("deliveryDays") == 0 and v.get("isInStock") and not v.get("reservedUntil") and v.get("images")
+                and not nur_export(v))
 
 
 def de(n, stellen=0):
@@ -518,11 +526,18 @@ def verkauft_melden(alle, zustand):
         if v and verfuegbar(v):
             post.pop("weg", None)
             continue
+        if v and nur_export(v) and kennung in zustand["offen"]:  # sofort zurückziehen, Ersatz darf heute noch kommen
+            del zustand["offen"][kennung]
+            if zustand.get("tag", {}).get("datum") == heute_datum():
+                zustand["tag"]["anzahl"] = max(0, zustand["tag"]["anzahl"] - 1)
+            meldung(f"{nr} ist nur für Gewerbe/Export. Der Vorschlag ist zurückgezogen.", zustand)
+            continue
         post["weg"] = post.get("weg", 0) + 1
         if post["weg"] != 2:
             continue
         grund = ("steht nicht mehr auf der Webseite und ist vermutlich verkauft" if not v else
-                 "ist reserviert" if v.get("reservedUntil") else "ist nicht mehr sofort verfügbar")
+                 "ist reserviert" if v.get("reservedUntil") else
+                 "ist nur noch für Gewerbe/Export" if nur_export(v) else "ist nicht mehr sofort verfügbar")
         if kennung in zustand["offen"]:
             del zustand["offen"][kennung]
             meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.", zustand)
@@ -740,7 +755,7 @@ def main():
             except Unvollstaendig as fehler:
                 meldung(str(fehler))
         else:
-            meldung(f"{wunsch} ist nicht als sofort lieferbar online.")
+            meldung(f"{wunsch} ist nicht als sofort lieferbar online oder nur für Gewerbe/Export.")
     else:
         verkauft_melden(alle, zustand)
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
