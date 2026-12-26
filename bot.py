@@ -13,11 +13,15 @@ API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
 UHRZEITEN = [11, 17]              # ab diesen Stunden kommt täglich je ein Fahrzeug aus dem Bestand
+POSTZEITEN = [12, 19]             # zu diesen Uhrzeiten gehen geplante Beiträge online (mittags und abends beste Reichweite)
+VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf wach, weil GitHub nur etwa stündlich startet
 WIEDERHOLEN = 30                  # nach so vielen Tagen wird ein unverkauftes Fahrzeug erneut vorgeschlagen
 TITELFOTOS = [1, 3, 5]            # wechselndes Titelfoto bei jeder Wiederholung
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
-POSTEN, NUR_BEITRAG, ABLEHNEN = "✅ Beitrag + Story", "Nur Beitrag", "❌ Ablehnen"
+PLANEN = "⏰ "                    # Beispiel: „⏰ Heute 19 Uhr · S.21085“
+POSTEN, NUR_BEITRAG, ABLEHNEN = "✅ Sofort: Beitrag + Story", "Sofort: nur Beitrag", "❌ Ablehnen"
+POSTEN_ALT = {"✅ Beitrag + Story": POSTEN, "Nur Beitrag": NUR_BEITRAG}  # Tasten, die noch im Handy liegen
 LOESCHEN, ERLEDIGT = "🗑 Beitrag löschen", "👌 Erledigt"
 ZUSTAND = Path("zustand.json")
 BILDER = Path("bilder")
@@ -44,6 +48,15 @@ def tg(methode, files=None, **daten):
     return antwort(requests.post(url, data=daten, files=files, timeout=90), "Telegram")["result"]
 
 
+def jetzt():
+    return datetime.now(ZoneInfo("Europe/Berlin"))
+
+
+def planen_taste():
+    stunde = next((h for h in POSTZEITEN if h > jetzt().hour), None)
+    return f"{PLANEN}Heute {stunde} Uhr" if stunde else f"{PLANEN}Morgen {POSTZEITEN[0]} Uhr"
+
+
 def tasten(zustand):
     """Tasten unter dem Telegram-Eingabefeld, passend zu allem, was gerade offen ist.
     Bewusst keine Knöpfe an der Nachricht: Solche Klicks verwirft Telegram nach 150 Sekunden,
@@ -51,6 +64,8 @@ def tasten(zustand):
     zeilen = []
     for post in zustand["offen"].values():
         nr = post["nr"]
+        if not post.get("geplant"):
+            zeilen.append([f"{planen_taste()} · {nr}"])
         zeilen += [[f"{POSTEN} · {nr}"], [f"{NUR_BEITRAG} · {nr}", f"{ABLEHNEN} · {nr}"]]
     for nr in dict.fromkeys(p["nr"] for p in zustand["loeschen"].values()):
         zeilen.append(([f"{LOESCHEN} · {nr}"] if facebook_login() else []) + [f"{ERLEDIGT} · {nr}"])
@@ -458,21 +473,21 @@ def instagram_pruefen(zustand):
     vorher = zustand.get("instagram_ok", False)
     try:
         k = konto()
-        jetzt = True
+        verbunden = True
     except RuntimeError as fehler:
-        jetzt, grund = False, str(fehler)
+        verbunden, grund = False, str(fehler)
     except requests.RequestException:
         return  # nur eine Netzstörung
-    zustand["instagram_ok"] = jetzt
+    zustand["instagram_ok"] = verbunden
     heute = heute_datum()
-    if jetzt and not vorher:
+    if verbunden and not vorher:
         zustand["instagram_seit"] = heute
         dazu = f" Die Facebook-Seite „{k['name']}“ auch." if k.get("seite") else ""
         meldung(f"Instagram ist verbunden. ✅{dazu} Ab jetzt schlage ich dir täglich "
                 f"{len(UHRZEITEN)} Fahrzeuge aus dem Bestand vor.")
-    elif vorher and not jetzt:
+    elif vorher and not verbunden:
         meldung(f"⚠️ Instagram ist nicht mehr verbunden, das Token muss erneuert werden.\n{grund}")
-    elif jetzt and not facebook_login():
+    elif verbunden and not facebook_login():
         ablauf = datetime.fromisoformat(zustand.setdefault("instagram_seit", heute)) + timedelta(days=50)
         if heute >= ablauf.date().isoformat():
             meldung("⏰ Das Instagram-Token läuft in etwa 10 Tagen ab. Bitte bald ein neues bei GitHub eintragen.")
@@ -481,7 +496,7 @@ def instagram_pruefen(zustand):
 
 # ---------- Vorschlagen ----------
 def heute_datum():
-    return datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+    return jetzt().date().isoformat()
 
 
 def stand(v):
@@ -533,7 +548,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
                                 "bilder": dateien[:-1],
                                 "status": dateien[-1], "stand": stand(v),
                                 "runde": runde, "wiederholung": wiederholung}
-    meldung(f"Fahrzeug {nr} posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
+    meldung(f"Fahrzeug {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
 
@@ -598,7 +613,7 @@ def tagesvorschlag(sofort, zustand):
         return False
     if zustand.get("tag", {}).get("datum") != heute_datum():
         zustand["tag"] = {"datum": heute_datum(), "anzahl": 0}
-    stunde = datetime.now(ZoneInfo("Europe/Berlin")).hour
+    stunde = jetzt().hour
     if zustand["tag"]["anzahl"] >= sum(stunde >= u for u in UHRZEITEN):
         return False
     erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
@@ -638,12 +653,42 @@ def wiederholen(sofort, zustand):
 
 
 # ---------- Antworten aus Telegram ----------
-def freigeben(post, kennung, zustand, aktuell, mit_story):
+def planen(post, aktion, gesendet, zustand):
+    """Merkt die Postzeit von der Taste. „Heute“ zählt ab dem Tippen, nicht ab dem Lauf, der es verarbeitet."""
+    tag, stunde = re.fullmatch(r"(Heute|Morgen) (\d+) Uhr", aktion.removeprefix(PLANEN)).groups()
+    ziel = datetime.fromtimestamp(gesendet, ZoneInfo("Europe/Berlin")).replace(hour=int(stunde), minute=0, second=0, microsecond=0)
+    if tag == "Morgen":
+        ziel += timedelta(days=1)
+    post["geplant"] = ziel.isoformat()
+    if ziel > jetzt():
+        meldung(f"{post['nr']} geht {'heute' if ziel.date() == jetzt().date() else 'morgen'} um {stunde} Uhr online. ⏰\n"
+                "Bis dahin kannst du ihn noch sofort posten oder ablehnen.", zustand)
+
+
+def naechste_postzeit(zustand):
+    zeiten = [datetime.fromisoformat(p["geplant"]) for p in zustand["offen"].values() if p.get("geplant")]
+    return (min(zeiten) - jetzt()).total_seconds() if zeiten else None
+
+
+def geplante_posten(zustand):
+    for kennung, post in list(zustand["offen"].items()):
+        if post.get("geplant") and datetime.fromisoformat(post["geplant"]) <= jetzt():
+            del post["geplant"]  # bei einem Fehler bleibt der Vorschlag offen, aber ohne Termin
+            freigeben(post, kennung, zustand, True)
+            speichern(zustand)
+
+
+def freigeben(post, kennung, zustand, mit_story):
     nr = post["nr"]
     if not zustand.get("instagram_ok"):
         meldung(f"Instagram ist noch nicht verbunden. {nr} bleibt offen, du kannst später noch einmal tippen.", zustand)
         return
-    v = aktuell.get(nr)
+    try:  # frisch abfragen, der Lauf kann schon über eine Stunde alt sein
+        v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == nr and verfuegbar(v)), None)
+    except Exception as fehler:
+        meldung(f"{nr} nicht gepostet, die Webseite antwortet nicht ({grund_text(fehler)}).\n"
+                "Der Vorschlag bleibt offen, tippe später noch einmal.", zustand)
+        return
     if not v or stand(v) != post.get("stand"):  # nie mit veraltetem Preis posten
         meldung(f"{nr} ist inzwischen geändert oder nicht mehr verfügbar und wurde nicht gepostet. Ich melde mich dazu.", zustand)
         return
@@ -726,25 +771,30 @@ def aufraeumen(nr, zustand, loeschen):
         meldung(f"Der Beitrag zu {nr} ist gelöscht. 🗑" if loeschen else f"{nr} ist abgehakt.", zustand)
 
 
-def antwort_verarbeiten(text, zustand, aktuell):
+def antwort_verarbeiten(text, gesendet, zustand):
     aktion, _, nr = text.partition(" · ")
+    aktion = POSTEN_ALT.get(aktion, aktion)
+    plan = re.fullmatch(re.escape(PLANEN) + r"(Heute|Morgen) \d+ Uhr", aktion)
     if aktion in (LOESCHEN, ERLEDIGT):
         aufraeumen(nr, zustand, aktion == LOESCHEN)
-    elif aktion in (POSTEN, NUR_BEITRAG, ABLEHNEN):
+    elif plan or aktion in (POSTEN, NUR_BEITRAG, ABLEHNEN):
         kennung = next((k for k, p in zustand["offen"].items() if p["nr"] == nr), None)
         if not kennung:
             meldung(f"Zu {nr} gibt es keinen offenen Vorschlag mehr.", zustand)
         elif aktion == ABLEHNEN:
             ablehnen(zustand["offen"][kennung], kennung, zustand)
+        elif plan:
+            planen(zustand["offen"][kennung], aktion, gesendet, zustand)
         else:
-            freigeben(zustand["offen"][kennung], kennung, zustand, aktuell, aktion == POSTEN)
+            zustand["offen"][kennung].pop("geplant", None)
+            freigeben(zustand["offen"][kennung], kennung, zustand, aktion == POSTEN)
     elif zustand["offen"] or zustand["loeschen"]:  # jede andere Nachricht holt weggedrückte Tasten zurück
         meldung("Hier sind die Tasten wieder. 👇", zustand)
     else:
         meldung("Gerade ist nichts offen. Der nächste Vorschlag kommt von allein.")
 
 
-def antworten(zustand, aktuell, warten=0):
+def antworten(zustand, warten=0):
     """Verarbeitet neue Nachrichten und meldet zurück, ob welche dabei waren."""
     geantwortet = False
     for u in tg("getUpdates", offset=zustand["offset"], timeout=warten,
@@ -758,16 +808,22 @@ def antworten(zustand, aktuell, warten=0):
                 pass
         m = u.get("message") or {}
         if str(m.get("from", {}).get("id")) == env("TELEGRAM_CHAT_ID") and m.get("text"):
-            antwort_verarbeiten(m["text"].strip(), zustand, aktuell)
+            antwort_verarbeiten(m["text"].strip(), m.get("date") or time.time(), zustand)
             geantwortet = True
         speichern(zustand)
     return geantwortet
 
 
-def auf_antwort_warten(zustand, aktuell):
-    ende = time.time() + WARTEN
-    while zustand["offen"] and time.time() < ende:
-        antworten(zustand, aktuell, warten=50)
+def auf_antwort_warten(zustand, wach):
+    """Reagiert eine Zeit lang sofort und bleibt vor einer Postzeit wach, damit der Beitrag pünktlich kommt."""
+    ende = time.time() + (WARTEN if wach else 0)
+    while zustand["offen"]:
+        geplante_posten(zustand)
+        rest = naechste_postzeit(zustand)
+        bald = rest is not None and rest <= VORLAUF
+        if time.time() >= ende and not bald:
+            break
+        antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50)
 
 
 def main():
@@ -782,7 +838,7 @@ def main():
     sofort = [v for v in alle if verfuegbar(v)]
     aktuell = {v["internalNumber"]: v for v in sofort}
     facebook_nachholen(zustand, aktuell)
-    da = antworten(zustand, aktuell)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
+    da = antworten(zustand)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch:
         neu = False
@@ -799,9 +855,8 @@ def main():
         verkauft_melden(alle, zustand)
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
-    if neu or da:
-        auf_antwort_warten(zustand, aktuell)
-        speichern(zustand)
+    auf_antwort_warten(zustand, neu or da)
+    speichern(zustand)
 
 
 if __name__ == "__main__":
