@@ -1,17 +1,26 @@
 """AFK Social Media Bot für GitHub Actions.
-Jeder Lauf: 1) Telegram-Freigaben abarbeiten  2) höchstens ein neues Fahrzeug vorschlagen.
+Jeder Lauf: 1) Klicks in Telegram abarbeiten  2) verkaufte Fahrzeuge melden
+3) geänderte Fahrzeuge oder das nächste Fahrzeug des Tages vorschlagen  4) kurz auf Antwort warten.
 """
-import html, json, os, re, subprocess, time
+import hashlib, html, json, os, re, subprocess, time
+from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
 import requests
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
-IG = "https://graph.instagram.com/v26.0"
+UHRZEITEN = [11, 17]              # ab diesen Stunden kommt täglich je ein Fahrzeug aus dem Bestand
+MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
+WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
 ZUSTAND = Path("zustand.json")
 BILDER = Path("bilder")
+
+
+class Unvollstaendig(RuntimeError):
+    """Mit den Daten dieses Fahrzeugs lässt sich gerade kein Beitrag bauen."""
 
 
 def env(name):
@@ -50,15 +59,24 @@ def speichern(zustand):
 
 
 # ---------- Fahrzeugdaten und Texte ----------
-def fahrzeuge():
+def alle_fahrzeuge():
     alle = []
-    for skip in range(0, 2000, 100):
-        j = requests.get(f"{API}&limit=100&skip={skip}", timeout=60).json()
+    for skip in range(0, 5000, 100):
+        r = requests.get(f"{API}&limit=100&skip={skip}", timeout=60)
+        r.raise_for_status()
+        j = r.json()
         alle += j["data"]
-        if not j["data"] or len(alle) >= j["total"]:
+        if len(alle) >= j["total"]:
             break
-    return [v for v in alle if v.get("deliveryDays") == 0 and v.get("isInStock")
-            and not v.get("reservedUntil") and v.get("images")]
+        if not j["data"]:
+            raise RuntimeError("Die Fahrzeugliste der Webseite ist unvollständig.")
+    if not alle:  # sonst würden alle Fahrzeuge als verkauft gelten
+        raise RuntimeError("Die Fahrzeugliste der Webseite ist leer.")
+    return alle
+
+
+def verfuegbar(v):
+    return bool(v.get("deliveryDays") == 0 and v.get("isInStock") and not v.get("reservedUntil") and v.get("images"))
 
 
 def de(n, stellen=0):
@@ -294,7 +312,7 @@ def bilder_erzeugen(v):
             page = browser.new_page(viewport={"width": 1080, "height": hoehe})
             page.set_content(inhalt, wait_until="networkidle", timeout=60000)
             if not page.evaluate("[...document.images].every(i => i.complete && i.naturalWidth)"):
-                raise RuntimeError(f"Foto {nr} konnte nicht geladen werden.")
+                raise Unvollstaendig(f"{v['internalNumber']}: Foto {nr} konnte nicht geladen werden.")
             datei = BILDER / f"{stamm}-{'status' if story else nr}.jpg"
             page.screenshot(path=str(datei), type="jpeg", quality=92)
             page.close()
@@ -303,37 +321,26 @@ def bilder_erzeugen(v):
     return dateien
 
 
-# ---------- Vorschlagen und Veröffentlichen ----------
-def vorschlagen(v, zustand):
-    nr = v["internalNumber"]
-    if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
-        raise RuntimeError(f"{nr}: WLTP-Werte fehlen.")
-    cap = beitragstext(v)
-    link, geprueft = fahrzeuglink(v)
-    if len(cap) > 2200:
-        raise RuntimeError(f"{nr}: Text zu lang.")
-    dateien = bilder_erzeugen(v)
-    for datei in dateien[:-1]:
-        with open(datei, "rb") as f:
-            tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
-    meldung(cap)
-    meldung("Für den WhatsApp-Status, Bild und Link:" + ("" if geprueft else
-            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."))
-    with open(dateien[-1], "rb") as f:
-        tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link)
-    # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
-    zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
-    kennung = str(int(time.time()))
-    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1]}
-    meldung(f"Fahrzeug {nr} posten? (Antwort dauert bis zu 30 Minuten)", reply_markup=json.dumps(
-        {"inline_keyboard": [[{"text": "✅ Freigeben", "callback_data": "ok:" + kennung},
-                              {"text": "❌ Ablehnen", "callback_data": "no:" + kennung}]]}))
+# ---------- Instagram ----------
+def facebook_login():
+    """Token aus dem Facebook-Login beginnen mit EA. Nur damit erlaubt Instagram das Löschen von Beiträgen."""
+    return env("INSTAGRAM_TOKEN").startswith("EA")
 
 
 def ig(methode, pfad, **werte):
+    server = "graph.facebook.com" if facebook_login() else "graph.instagram.com"
     werte["access_token"] = env("INSTAGRAM_TOKEN")
-    ziel = {"params": werte} if methode == "GET" else {"data": werte}
-    return antwort(requests.request(methode, f"{IG}/{pfad}", timeout=90, **ziel), "Instagram")
+    ziel = {"data": werte} if methode == "POST" else {"params": werte}
+    return antwort(requests.request(methode, f"https://{server}/v26.0/{pfad}", timeout=90, **ziel), "Instagram")
+
+
+def konto():
+    if not facebook_login():
+        return ig("GET", "me", fields="user_id")["user_id"]
+    for seite_ in ig("GET", "me/accounts", fields="instagram_business_account{id,username}")["data"]:
+        if seite_.get("instagram_business_account", {}).get("username") == "afk_automobile":
+            return seite_["instagram_business_account"]["id"]
+    raise RuntimeError("Instagram: afk_automobile ist mit keiner freigegebenen Facebook-Seite verbunden.")
 
 
 def warte(container):
@@ -347,70 +354,322 @@ def warte(container):
     raise RuntimeError("Instagram konnte ein Bild nicht verarbeiten.")
 
 
-def veroeffentlichen(post):
-    basis = f"https://raw.githubusercontent.com/{env('GITHUB_REPOSITORY')}/{env('GITHUB_REF_NAME')}/"
-    ich = ig("GET", "me", fields="user_id")["user_id"]
+def bild_url(datei):
+    return f"https://raw.githubusercontent.com/{env('GITHUB_REPOSITORY')}/{env('GITHUB_REF_NAME')}/{datei}"
+
+
+def beitrag_vorbereiten(ich, post):
     teile = []
     for datei in post["bilder"]:
-        teil = ig("POST", f"{ich}/media", image_url=basis + datei, is_carousel_item="true")["id"]
+        teil = ig("POST", f"{ich}/media", image_url=bild_url(datei), is_carousel_item="true")["id"]
         warte(teil)
         teile.append(teil)
     container = ig("POST", f"{ich}/media", media_type="CAROUSEL", children=",".join(teile), caption=post["cap"])["id"]
     warte(container)
+    return container
+
+
+def story_posten(ich, post):
+    container = ig("POST", f"{ich}/media", media_type="STORIES", image_url=bild_url(post["status"]))["id"]
+    warte(container)
     ig("POST", f"{ich}/media_publish", creation_id=container)
 
 
-def freigaben(zustand):
-    for u in tg("getUpdates", offset=zustand["offset"], timeout=0,
-                allowed_updates=json.dumps(["callback_query"])):
+def instagram_pruefen(zustand):
+    """Prüft die Verbindung und meldet nur, wenn sich etwas geändert hat."""
+    vorher = zustand.get("instagram_ok", False)
+    try:
+        konto()
+        jetzt = True
+    except RuntimeError as fehler:
+        jetzt, grund = False, str(fehler)
+    except requests.RequestException:
+        return  # nur eine Netzstörung
+    zustand["instagram_ok"] = jetzt
+    heute = heute_datum()
+    if jetzt and not vorher:
+        zustand["instagram_seit"] = heute
+        meldung("Instagram ist verbunden. ✅ Ab jetzt schlage ich dir täglich "
+                f"{len(UHRZEITEN)} Fahrzeuge aus dem Bestand vor.")
+    elif vorher and not jetzt:
+        meldung(f"⚠️ Instagram ist nicht mehr verbunden, das Token muss erneuert werden.\n{grund}")
+    elif jetzt and not facebook_login():
+        ablauf = datetime.fromisoformat(zustand.setdefault("instagram_seit", heute)) + timedelta(days=50)
+        if heute >= ablauf.date().isoformat():
+            meldung("⏰ Das Instagram-Token läuft in etwa 10 Tagen ab. Bitte bald ein neues bei GitHub eintragen.")
+            zustand["instagram_seit"] = heute
+
+
+# ---------- Vorschlagen ----------
+def heute_datum():
+    return datetime.now(ZoneInfo("Europe/Berlin")).date().isoformat()
+
+
+def stand(v):
+    """Alle Angaben, bei deren Änderung ein neuer Beitrag vorgeschlagen wird."""
+    d, f = daten(v), daten(v)["fin"]
+    beschreibung = " ".join(re.sub(r"<[^>]+>", " ", v.get("descriptionHTML") or "").split())
+    return {
+        "Preis": eur(v["price"]),
+        "UPE": eur(d["upe"]) if d["upe"] else "",
+        "Finanzierung": (f"{de(f['monthlyRate'], 2)} € mtl., {f['paybackPeriod']} Monate, "
+                         f"{de(f['annualPercentageRate'], 2)} % eff.") if f else "",
+        "Bezeichnung": block(d["name"], d["extras"]).replace("\n", " | "),
+        "Erstzulassung": d["ez"].removeprefix("EZ "),
+        "Kilometerstand": d["km"], "Leistung": d["ps"], "Getriebe": d["getriebe"], "Kraftstoff": d["sprit"],
+        "Farbe": v.get("exteriorColorName") or "", "Besteuerung": d["steuer"], "Verbrauch": d["wltp"],
+        "Beschreibung": hashlib.sha256(beschreibung.encode()).hexdigest()[:12],
+    }
+
+
+def unterschiede(alt, neu):
+    return ["Beschreibung oder Ausstattung wurde geändert" if k == "Beschreibung"
+            else f"{k}: {alt.get(k) or 'ohne Angabe'} → {neu[k] or 'ohne Angabe'}"
+            for k in neu if alt.get(k) != neu[k]]
+
+
+def vorschlagen(v, zustand, hinweis=""):
+    nr = v["internalNumber"]
+    if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
+        raise Unvollstaendig(f"{nr}: WLTP-Werte fehlen.")
+    cap = beitragstext(v)
+    link, geprueft = fahrzeuglink(v)
+    if len(cap) > 2200:
+        raise Unvollstaendig(f"{nr}: Text zu lang.")
+    dateien = bilder_erzeugen(v)
+    if hinweis:
+        meldung(hinweis)
+    for datei in dateien[:-1]:
+        with open(datei, "rb") as f:
+            tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
+    meldung(cap)
+    meldung("Für den WhatsApp-Status, Bild und Link:" + ("" if geprueft else
+            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."))
+    with open(dateien[-1], "rb") as f:
+        tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link)
+    # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
+    zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
+    kennung = str(int(time.time()))
+    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1], "status": dateien[-1], "stand": stand(v)}
+    meldung(f"Fahrzeug {nr} auf Instagram posten?\n(In den nächsten {WARTEN // 60} Minuten reagiere ich sofort, "
+            "danach beim nächsten Lauf, meist innerhalb einer Stunde.)",
+            reply_markup=json.dumps({"inline_keyboard": [
+                [{"text": "✅ Beitrag + Story", "callback_data": "ok:" + kennung}],
+                [{"text": "Nur Beitrag", "callback_data": "nur:" + kennung},
+                 {"text": "❌ Ablehnen", "callback_data": "no:" + kennung}]]}))
+
+
+def beitrag_knoepfe(nr, media_id, link):
+    zeilen = [[{"text": "Beitrag öffnen", "url": link}]] if link else []
+    if facebook_login():
+        zeilen.append([{"text": "🗑 Beitrag löschen", "callback_data": f"del:{media_id}"}])
+    zeilen.append([{"text": "Erledigt" if not facebook_login() else "Online lassen", "callback_data": f"weg:{media_id}"}])
+    return json.dumps({"inline_keyboard": zeilen})
+
+
+# ---------- Verkauft, geändert, nächstes Fahrzeug ----------
+def verkauft_melden(alle, zustand):
+    """Meldet gepostete oder vorgeschlagene Fahrzeuge, die zwei Läufe hintereinander nicht mehr verfügbar sind."""
+    online = {v["internalNumber"]: v for v in alle}
+    for kennung, post in [*zustand["offen"].items(), *zustand["gepostet"].items()]:
+        nr = post["nr"]
+        v = online.get(nr)
+        if v and verfuegbar(v):
+            post.pop("weg", None)
+            continue
+        post["weg"] = post.get("weg", 0) + 1
+        if post["weg"] != 2:
+            continue
+        grund = ("steht nicht mehr auf der Webseite und ist vermutlich verkauft" if not v else
+                 "ist reserviert" if v.get("reservedUntil") else "ist nicht mehr sofort verfügbar")
+        if kennung in zustand["offen"]:
+            del zustand["offen"][kennung]
+            meldung(f"{nr} {grund}. Der Vorschlag ist zurückgezogen.")
+        else:
+            meldung(f"🏁 {nr} {grund}.\nDer Instagram-Beitrag ist noch online" +
+                    (". Soll ich ihn löschen?" if facebook_login() else ", bitte in Instagram löschen."),
+                    reply_markup=beitrag_knoepfe(nr, kennung, post.get("link")))
+
+
+def aenderung_vorschlagen(sofort, zustand):
+    """Höchstens ein geändertes Fahrzeug pro Lauf, damit Telegram nicht überläuft."""
+    for v in sofort:
+        nr = v["internalNumber"]
+        posts = [p for p in [*zustand["gepostet"].values(), *zustand["offen"].values()] if p["nr"] == nr and p.get("stand")]
+        if not posts:
+            continue
+        neu = stand(v)
+        anders = unterschiede(posts[-1]["stand"], neu)  # letzter bekannter Stand
+        if not anders:
+            continue
+        try:
+            vorschlagen(v, zustand, f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + "\n\nHier ist der angepasste Beitrag:")
+            return True
+        except Unvollstaendig as fehler:
+            meldung(f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + f"\n\nKein neuer Vorschlag möglich. {fehler}")
+            posts[-1]["stand"] = neu
+    return False
+
+
+def tagesvorschlag(sofort, zustand):
+    if not zustand.get("instagram_ok") or len(zustand["offen"]) >= MAX_OFFEN:
+        return False
+    if zustand.get("tag", {}).get("datum") != heute_datum():
+        zustand["tag"] = {"datum": heute_datum(), "anzahl": 0}
+    stunde = datetime.now(ZoneInfo("Europe/Berlin")).hour
+    if zustand["tag"]["anzahl"] >= sum(stunde >= u for u in UHRZEITEN):
+        return False
+    erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
+    # Neuzugänge zuerst, danach der übrige Bestand
+    for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True):
+        nr = v["internalNumber"]
+        if nr in erledigt or zustand["zurueckgestellt"].get(nr) == stand(v):
+            continue
+        try:
+            vorschlagen(v, zustand)
+            zustand["tag"]["anzahl"] += 1
+            return True
+        except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
+            zustand["zurueckgestellt"][nr] = stand(v)
+            meldung(f"{fehler} Ich überspringe das Fahrzeug, bis sich die Daten ändern.")
+    return False
+
+
+# ---------- Klicks in Telegram ----------
+def freigeben(post, kennung, zustand, mit_story):
+    """Gibt True zurück, wenn der Vorschlag abgeschlossen ist."""
+    nr = post["nr"]
+    if not zustand.get("instagram_ok"):
+        meldung(f"Instagram ist noch nicht verbunden. {nr} bleibt offen, du kannst später noch einmal tippen.")
+        return False
+    del zustand["offen"][kennung]
+    speichern(zustand)  # zuerst merken, damit nichts doppelt gepostet wird
+    try:
+        ich = konto()
+        container = beitrag_vorbereiten(ich, post)
+    except Exception as fehler:  # hier ist noch nichts online
+        zustand["offen"][kennung] = post
+        meldung(f"{nr} nicht gepostet: {grund_text(fehler)}\nDer Vorschlag bleibt offen, tippe später noch einmal.")
+        return False
+    try:
+        media_id = ig("POST", f"{ich}/media_publish", creation_id=container)["id"]
+    except Exception as fehler:
+        meldung(f"{nr}: Unklar, ob der Beitrag online ist ({grund_text(fehler)}). Bitte auf Instagram nachsehen.")
+        return True
+    try:
+        link = ig("GET", media_id, fields="permalink").get("permalink", "")
+    except Exception:
+        link = ""
+    alte = {m: p for m, p in zustand["gepostet"].items() if p["nr"] == nr}
+    zustand["gepostet"] = {m: p for m, p in zustand["gepostet"].items() if p["nr"] != nr}
+    zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum()}
+    story = ""
+    if mit_story and post.get("status"):
+        try:
+            story_posten(ich, post)
+            story = " Die Story auch."
+        except Exception as fehler:
+            story = f"\n⚠️ Die Story hat nicht geklappt: {grund_text(fehler)}"
+    meldung(f"{nr} ist online. ✅{story}\n{link}".strip())
+    for alt_id, p in alte.items():
+        meldung(f"Der alte Beitrag zu {nr} ist noch online" +
+                (". Soll ich ihn löschen?" if facebook_login() else ", bitte in Instagram löschen."),
+                reply_markup=beitrag_knoepfe(nr, alt_id, p.get("link")))
+    return True
+
+
+def grund_text(fehler):
+    return str(fehler) if isinstance(fehler, RuntimeError) else type(fehler).__name__
+
+
+def klick(q, zustand):
+    """Verarbeitet einen Klick. True heißt: Die Knöpfe können weg."""
+    aktion, _, kennung = q.get("data", "").partition(":")
+    if aktion in ("del", "weg"):
+        post = zustand["gepostet"].get(kennung)
+        if aktion == "del":
+            try:
+                ig("DELETE", kennung)
+            except Exception as fehler:
+                meldung(f"Löschen hat nicht geklappt: {grund_text(fehler)}")
+                return False
+            meldung(f"Der Beitrag{' zu ' + post['nr'] if post else ''} ist gelöscht. 🗑")
+        zustand["gepostet"].pop(kennung, None)
+        return True
+    post = zustand["offen"].get(kennung)
+    if not post:
+        meldung("Dieser Vorschlag ist nicht mehr aktuell.")
+        return True
+    if aktion in ("ok", "nur"):
+        return freigeben(post, kennung, zustand, aktion == "ok")
+    del zustand["offen"][kennung]
+    schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == post["nr"]]
+    for p in schon_online:  # dieselbe Änderung nicht noch einmal vorschlagen
+        p["stand"] = post.get("stand")
+    if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
+        zustand["abgelehnt"].append(post["nr"])
+    meldung(f"{post['nr']} abgelehnt.")
+    return True
+
+
+def klicks(zustand, warten=0):
+    """Holt neue Klicks ab. Gibt True zurück, wenn etwas dabei war."""
+    updates = tg("getUpdates", offset=zustand["offset"], timeout=warten, allowed_updates=json.dumps(["callback_query"]))
+    for u in updates:
         zustand["offset"] = u["update_id"] + 1
         q = u.get("callback_query")
         if not q or str(q["from"]["id"]) != env("TELEGRAM_CHAT_ID"):
             continue
-        aktion, _, kennung = q.get("data", "").partition(":")
-        post = zustand["offen"].pop(kennung, None)
-        if not post:
-            continue
-        speichern(zustand)  # zuerst merken, damit nichts doppelt gepostet wird
-        if aktion != "ok":
-            meldung(f"{post['nr']} abgelehnt.")
-            continue
         try:
-            veroeffentlichen(post)
-            meldung(f"{post['nr']} ist online. ✅")
-        except Exception as fehler:
-            grund = str(fehler) if isinstance(fehler, RuntimeError) else type(fehler).__name__
-            meldung(f"{post['nr']} nicht gepostet: {grund}\nBitte auf Instagram prüfen und "
-                    "bei Bedarf manuell neu starten.")
+            tg("answerCallbackQuery", callback_query_id=q["id"], text="Wird erledigt …")
+        except RuntimeError:
+            pass  # Klick ist schon zu alt für die kurze Einblendung
+        fertig = klick(q, zustand)
+        speichern(zustand)
+        if fertig and q.get("message"):
+            try:
+                tg("editMessageReplyMarkup", chat_id=q["message"]["chat"]["id"], message_id=q["message"]["message_id"])
+            except RuntimeError:
+                pass  # Knöpfe waren schon weg
+    return bool(updates)
+
+
+def auf_antwort_warten(zustand):
+    ende = time.time() + WARTEN
+    while zustand["offen"] and time.time() < ende:
+        klicks(zustand, warten=50)
 
 
 def main():
     zustand = json.loads(ZUSTAND.read_text(encoding="utf-8")) if ZUSTAND.exists() else {}
+    zustand.pop("bekannt", None)
     zustand.setdefault("offset", 0)
-    zustand.setdefault("offen", {})
-    freigaben(zustand)
-    sofort = fahrzeuge()
+    zustand.setdefault("abgelehnt", [])
+    for feld in ("offen", "gepostet", "zurueckgestellt"):
+        zustand.setdefault(feld, {})
+    instagram_pruefen(zustand)
+    klicks(zustand)
+    alle = alle_fahrzeuge()
+    sofort = [v for v in alle if verfuegbar(v)]
     wunsch = env("FAHRZEUGNUMMER").upper()
-    auswahl = None
     if wunsch:
-        auswahl = next((v for v in sofort if v["internalNumber"].upper() == wunsch), None)
-        if not auswahl:
+        neu = False
+        v = next((v for v in sofort if v["internalNumber"].upper() == wunsch), None)
+        if v:
+            try:
+                vorschlagen(v, zustand)
+                neu = True
+            except Unvollstaendig as fehler:
+                meldung(str(fehler))
+        else:
             meldung(f"{wunsch} ist nicht als sofort lieferbar online.")
-    elif "bekannt" not in zustand:  # erster Lauf: Bestand nur merken
-        zustand["bekannt"] = [v["internalNumber"] for v in sofort]
-        meldung(f"Bot ist eingerichtet. {len(sofort)} Fahrzeuge gemerkt.")
     else:
-        neu = [v for v in sofort if v["internalNumber"] not in zustand["bekannt"]]
-        auswahl = min(neu, key=lambda v: v.get("vehicleCreatedAt", ""), default=None)
-    if auswahl:
-        bekannt = zustand.setdefault("bekannt", [v["internalNumber"] for v in sofort])
-        if auswahl["internalNumber"] not in bekannt:
-            bekannt.append(auswahl["internalNumber"])
-        try:
-            vorschlagen(auswahl, zustand)
-        except RuntimeError as fehler:
-            meldung(str(fehler))
+        verkauft_melden(alle, zustand)
+        neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
+    if neu:
+        auf_antwort_warten(zustand)
+        speichern(zustand)
 
 
 if __name__ == "__main__":
