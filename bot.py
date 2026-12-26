@@ -13,6 +13,8 @@ API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
 UHRZEITEN = [11, 17]              # ab diesen Stunden kommt täglich je ein Fahrzeug aus dem Bestand
+WIEDERHOLEN = 30                  # nach so vielen Tagen wird ein unverkauftes Fahrzeug erneut vorgeschlagen
+TITELFOTOS = [1, 3, 5]            # wechselndes Titelfoto bei jeder Wiederholung
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
 POSTEN, NUR_BEITRAG, ABLEHNEN = "✅ Beitrag + Story", "Nur Beitrag", "❌ Ablehnen"
@@ -171,7 +173,7 @@ SPRUECHE = {
 }
 
 
-def kurztext(v, d):
+def kurztext(v, d, runde=0):
     """Zwei kurze Sätze mit genau einem Emoji, passend zu Fahrzeugart und Ausstattung."""
     art = " ".join(v.get("categories") or [])
     if v.get("mileage", 0) < 1000:
@@ -184,7 +186,7 @@ def kurztext(v, d):
         gruppe = next((g for k, g in (("OFFROAD", "suv"), ("VAN", "van"), ("ESTATECAR", "kombi")) if k in art), "kompakt")
     saetze = SPRUECHE[gruppe]
     nummer = int("".join(c for c in v["internalNumber"] if c.isdigit()) or 0)
-    satz = saetze[nummer % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
+    satz = saetze[(nummer + runde) % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
     extras = []
     for muster, klar in AUSSTATTUNG:
         m = re.search(rf"\b(?:{muster})", d["extras"].upper())
@@ -215,7 +217,7 @@ def fahrzeuglink(v):
     return f"{WEBSEITE}/angebote/{teil(marke)}/{teil(marke + ' ' + v['modelName'] + ' ' + v['title'])}/{nr}/", False
 
 
-def beitragstext(v):
+def beitragstext(v, runde=0):
     d = daten(v)
     f = d["fin"]
     finanz = ""
@@ -235,7 +237,7 @@ def beitragstext(v):
     tags = ["afk_automobile", v["manufacturerName"], v["modelName"], d["art"], "Straubing"]
     tags = ["".join(c for c in t if c.isalnum() or c == "_") for t in tags]
     return "\n\n".join(x for x in [
-        kurztext(v, d),
+        kurztext(v, d, runde),
         block(zeile(d["ez"], d["km"], d["ps"], d["getriebe"]),
               f"Barpreis: {eur(v['price'])}, {d['steuer']}",
               f"UPE: {eur(d['upe'])} ¹" if d["upe"] else ""),
@@ -304,13 +306,13 @@ def statusbild(v, d, foto):
 <div class="grau" style="font-size:28px">{e(d['steuer'])}</div>{wltp}</div>"""
 
 
-def seite(v, nr, story=False):
+def seite(v, nr, story=False, titel=False):
     d = daten(v)
     hoehe = 1920 if story else 1350
     foto = html.escape(v["images"][nr - 1]["full"])
     if story:
         inhalt = statusbild(v, d, foto)
-    elif nr == 1:
+    elif titel:
         inhalt = titelbild(v, d, foto)
     else:
         inhalt = fotobild(foto)
@@ -318,16 +320,20 @@ def seite(v, nr, story=False):
             f'<body>{inhalt}<script>{PASSEND}</script></body>'), hoehe
 
 
-def bilder_erzeugen(v):
+def bilder_erzeugen(v, runde=0):
     from playwright.sync_api import sync_playwright
     BILDER.mkdir(exist_ok=True)
     stamm = "".join(c for c in v["internalNumber"] if c.isalnum()) + f"-{int(time.time())}"
-    auftraege = [(n, False) for n in FOTOS if n <= len(v["images"])] + [(1, True)]
+    fotos = [n for n in FOTOS if n <= len(v["images"])]
+    titelfotos = [n for n in TITELFOTOS if n in fotos]
+    titel = titelfotos[runde % len(titelfotos)]
+    fotos.sort(key=lambda n: n != titel)  # Titelfoto nach vorn, Rest bleibt in der Reihenfolge
+    auftraege = [(n, False) for n in fotos] + [(titel, True)]
     dateien = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for nr, story in auftraege:
-            inhalt, hoehe = seite(v, nr, story)
+            inhalt, hoehe = seite(v, nr, story, titel=nr == titel)
             page = browser.new_page(viewport={"width": 1080, "height": hoehe})
             page.set_content(inhalt, wait_until="networkidle", timeout=60000)
             if not page.evaluate("[...document.images].every(i => i.complete && i.naturalWidth)"):
@@ -447,15 +453,15 @@ def unterschiede(alt, neu):
             for k in neu if alt.get(k) != neu[k]]
 
 
-def vorschlagen(v, zustand, hinweis=""):
+def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
     nr = v["internalNumber"]
     if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
         raise Unvollstaendig(f"{nr}: WLTP-Werte fehlen.")
-    cap = beitragstext(v)
+    cap = beitragstext(v, runde)
     link, geprueft = fahrzeuglink(v)
     if len(cap) > 2200:
         raise Unvollstaendig(f"{nr}: Text zu lang.")
-    dateien = bilder_erzeugen(v)
+    dateien = bilder_erzeugen(v, runde)
     if hinweis:
         meldung(hinweis)
     for datei in dateien[:-1]:
@@ -469,7 +475,8 @@ def vorschlagen(v, zustand, hinweis=""):
     # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
-    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1], "status": dateien[-1], "stand": stand(v)}
+    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1], "status": dateien[-1], "stand": stand(v),
+                                "runde": runde, "wiederholung": wiederholung}
     meldung(f"Fahrzeug {nr} auf Instagram posten? Tippe unten auf eine Taste.\n(In den nächsten {WARTEN // 60} Minuten "
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
 
@@ -514,7 +521,8 @@ def aenderung_vorschlagen(sofort, zustand):
         if not anders:
             continue
         try:
-            vorschlagen(v, zustand, f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + "\n\nHier ist der angepasste Beitrag:")
+            vorschlagen(v, zustand, f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + "\n\nHier ist der angepasste Beitrag:",
+                        runde=posts[-1].get("runde", 0))
             return True
         except Unvollstaendig as fehler:
             meldung(f"🔄 {nr} hat sich geändert:\n" + "\n".join(anders) + f"\n\nKein neuer Vorschlag möglich. {fehler}")
@@ -543,6 +551,26 @@ def tagesvorschlag(sofort, zustand):
         except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
             zustand["zurueckgestellt"][nr] = stand(v)
             meldung(f"{fehler} Ich überspringe das Fahrzeug, bis sich die Daten ändern.")
+    # Nichts Neues mehr da: höchstens einmal am Tag ein lange stehendes Fahrzeug wiederholen
+    return zustand["tag"]["anzahl"] == 0 and wiederholen(sofort, zustand)
+
+
+def wiederholen(sofort, zustand):
+    aktuell = {v["internalNumber"]: v for v in sofort}
+    offen = {p["nr"] for p in zustand["offen"].values()}
+    heute = datetime.fromisoformat(heute_datum())
+    for post in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"]):
+        nr, tage = post["nr"], (heute - datetime.fromisoformat(post["datum"])).days
+        if tage < WIEDERHOLEN or nr in offen or nr not in aktuell:
+            continue
+        try:
+            vorschlagen(aktuell[nr], zustand, f"🔁 {nr} ist noch nicht verkauft, der letzte Beitrag ist {tage} Tage her. "
+                        "Hier ist eine neue Variante:", runde=post.get("runde", 0) + 1, wiederholung=True)
+            zustand["tag"]["anzahl"] += 1
+            return True
+        except Unvollstaendig as fehler:
+            post["datum"] = heute_datum()
+            meldung(f"{nr} konnte nicht erneut vorgeschlagen werden. {fehler}")
     return False
 
 
@@ -576,7 +604,8 @@ def freigeben(post, kennung, zustand, aktuell, mit_story):
         link = ""
     alte = {m: p for m, p in zustand["gepostet"].items() if p["nr"] == nr}
     zustand["gepostet"] = {m: p for m, p in zustand["gepostet"].items() if p["nr"] != nr}
-    zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum()}
+    zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(),
+                                      "runde": post.get("runde", 0)}
     story = ""
     if mit_story and post.get("status"):
         try:
@@ -599,6 +628,8 @@ def ablehnen(post, kennung, zustand):
     schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == nr]
     for p in schon_online:  # dieselbe Änderung nicht noch einmal vorschlagen
         p["stand"] = post.get("stand")
+        if post.get("wiederholung"):  # erst nach der nächsten Frist wieder fragen
+            p["datum"] = heute_datum()
     if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
         zustand["abgelehnt"].append(nr)
     meldung(f"{nr} abgelehnt.", zustand)
