@@ -1,5 +1,5 @@
 {
- "offset": 628582836,
+ "offset": 628582837,
  "offen": {
   "1798312970": {
    "nr": "S.21014",
@@ -32,7 +32,8 @@
    "fotos": 40,
    "runde": 0,
    "wiederholung": false,
-   "video": "https://github.com/BeKa50/afk-social-bot/releases/download/reels/S21014-1798312668.mp4"
+   "video": "https://github.com/BeKa50/afk-social-bot/releases/download/reels/S21014-1798312668.mp4",
+   "geplant": "2026-12-27T12:00:00+01:00"
   }
  },
  "abgelehnt": [
