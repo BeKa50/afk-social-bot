@@ -1,13 +1,15 @@
 """AFK Social Media Bot für GitHub Actions.
 Jeder Lauf: 1) Telegram-Freigaben abarbeiten  2) höchstens ein neues Fahrzeug vorschlagen.
 """
-import html, json, os, subprocess, time
+import html, json, os, re, subprocess, time
 from pathlib import Path
 import requests
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
 FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
+ERSTES_INNENFOTO = 8
+WEBSEITE = "https://www.afkonline.de"
 IG = "https://graph.instagram.com/v26.0"
 ZUSTAND = Path("zustand.json")
 BILDER = Path("bilder")
@@ -56,7 +58,7 @@ def fahrzeuge():
         alle += j["data"]
         if not j["data"] or len(alle) >= j["total"]:
             break
-    return [v for v in alle if v.get("deliveryDays") == 0
+    return [v for v in alle if v.get("deliveryDays") == 0 and v.get("isInStock")
             and not v.get("reservedUntil") and v.get("images")]
 
 
@@ -75,6 +77,9 @@ def daten(v):
     if w.get("consumptionAverage") is not None and w.get("emissionAverage") is not None and v.get("co2ClassCombined"):
         wltp = (f"WLTP komb.: {str(w['consumptionAverage']).replace('.', ',')} l/100km · "
                 f"CO₂ komb.: {w['emissionAverage']} g/km · CO₂-Klasse: {v['co2ClassCombined']}")
+    # priceOriginal ist mal der Neupreis, mal nur der frühere Angebotspreis. UPE nur, wenn es der Neupreis ist.
+    alt = v.get("priceOriginal") or 0
+    upe = alt if alt > v["price"] * 1.02 and abs(alt - (v.get("priceRetail") or 0)) < 1 else 0
     f = v.get("financing") or {}
     pflicht = ("monthlyRate", "paybackPeriod", "netCreditSum", "nominalPercentageRate",
                "annualPercentageRate", "grossCreditSum", "infoHTML")
@@ -84,7 +89,7 @@ def daten(v):
         steuer=("differenzbesteuert nach § 25a UStG" if v.get("vatMode") == "DIFFERENTIAL"
                 else "inkl. 19% MwSt."),
         wltp=wltp,
-        upe=v["priceOriginal"] if (v.get("priceOriginal") or 0) > v["price"] * 1.02 else 0,
+        upe=upe,
         fin=f if all(f.get(k) for k in pflicht) else None,
         ez="EZ " + ".".join(reversed(v["registration"].split("-"))) if v.get("registration") else "",
         km=de(v.get("mileage", 0)) + " km",
@@ -96,71 +101,193 @@ def daten(v):
     )
 
 
+def zeile(*teile):
+    return " · ".join(t for t in teile if t)
+
+
 def block(*zeilen):
     return "\n".join(z for z in zeilen if z)
 
 
-def texte(v):
+# Kürzel aus dem Fahrzeugtitel, die im Beitragstext ausgeschrieben werden
+AUSSTATTUNG = [
+    (r"AHK|ANHÄNGERKUPPLUNG", "Anhängerkupplung"), (r"7-SITZER", "7 Sitze"), (r"HUD", "Head-up-Display"),
+    (r"ACC", "Abstandstempomat"), (r"RFK|RF-KAM", "Rückfahrkamera"), (r"PDC", "Einparkhilfe"),
+    (r"NAVI", "Navi"), (r"CARPLAY", "Apple CarPlay"), (r"LNKRD", "Lenkradheizung"), (r"SHZ", "Sitzheizung"),
+    (r"WSS", "beheizbare Frontscheibe"), (r"ADAPTIV LED", "adaptives LED-Licht"), (r"BI-XENON", "Bi-Xenon-Licht"),
+    (r"SOUND", "Soundsystem"), (r"PANO", "Panoramadach"), (r"FLÜGELTÜREN", "Flügeltüren"),
+    (r"(\d)J-GARANTIE", r"\1 Jahre Garantie"),
+]
+# Einstiegssätze mit passendem Emoji. {a} = Auto, {km} = Kilometerstand, {ps} = Leistung
+SPRUECHE = {
+    "tageszulassung": ["✨ Tageszulassung mit nur {km} auf der Uhr: {a}.",
+                       "🔑 Nur {km} gelaufen und sofort startklar: {a}.",
+                       "🎉 Fast noch Neuwagenduft: {a} mit gerade mal {km}."],
+    "sport": ["🔥 {ps} warten auf dich: {a}.", "🏁 Einsteigen, starten, grinsen: {a} mit {ps}."],
+    "guenstig": ["💶 Kleiner Preis, sofort mobil: {a}.", "👍 Ehrliches Auto für kleines Geld: {a}."],
+    "suv": ["🚙 Hoch sitzen, entspannt ankommen: {a}.", "🏔️ Bereit für Alltag und Abenteuer: {a}.",
+            "🌲 Stadt, Land, Bayerischer Wald: {a}."],
+    "kombi": ["🧳 Einpacken, einsteigen, losfahren: {a}.", "🐕 Platz für alles, was mitmuss: {a}.",
+              "🛣️ Gemacht für die lange Strecke: {a}."],
+    "van": ["👨‍👩‍👧‍👦 Platz für die ganze Familie: {a}.", "🏕️ Alle an Bord und los: {a}."],
+    "kompakt": ["🏙️ Wendig in der Stadt, entspannt auf dem Land: {a}.", "😎 Kompakt, praktisch, sofort da: {a}.",
+                "🚗 Dein neuer Begleiter für jeden Tag: {a}."],
+}
+
+
+def kurztext(v, d):
+    """Zwei kurze Sätze mit genau einem Emoji, passend zu Fahrzeugart und Ausstattung."""
+    art = " ".join(v.get("categories") or [])
+    if v.get("mileage", 0) < 1000:
+        gruppe = "tageszulassung"
+    elif v.get("enginePower", 0) >= 147:
+        gruppe = "sport"
+    elif v["price"] < 7000:
+        gruppe = "guenstig"
+    else:
+        gruppe = next((g for k, g in (("OFFROAD", "suv"), ("VAN", "van"), ("ESTATECAR", "kombi")) if k in art), "kompakt")
+    saetze = SPRUECHE[gruppe]
+    nummer = int("".join(c for c in v["internalNumber"] if c.isdigit()) or 0)
+    satz = saetze[nummer % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
+    extras = []
+    for muster, klar in AUSSTATTUNG:
+        m = re.search(rf"\b(?:{muster})", d["extras"].upper())
+        if m:
+            extras.append(m.expand(klar))
+    extras = extras[:3]
+    mit = " und ".join(filter(None, [", ".join(extras[:-1]), extras[-1]])) if extras else ""
+    return satz + (f"\nMit dabei: {mit}." if mit else "")
+
+
+def fahrzeuglink(v):
+    """Direkter Link zum Fahrzeug aus der Sitemap der Webseite, dazu True, wenn er dort wirklich steht."""
+    nr = v["internalNumber"]
+    try:
+        r = requests.get(WEBSEITE + "/sitemap.xml", timeout=60)
+        r.raise_for_status()
+        m = re.search(rf"<loc>\s*([^<\s]+/{re.escape(nr)}/?)\s*</loc>", r.text)
+        if m:
+            return html.unescape(m[1]), True
+    except requests.RequestException:
+        pass
+    # Ganz neue Fahrzeuge stehen evtl. noch nicht in der Sitemap: Link nach demselben Muster bauen
+    def teil(t):
+        for a, b in zip("äöüÄÖÜß", ("ae", "oe", "ue", "Ae", "Oe", "Ue", "ss")):
+            t = t.replace(a, b)
+        return re.sub(r"[^A-Za-z0-9]+", "-", t).strip("-")
+    marke = v["manufacturerName"]
+    return f"{WEBSEITE}/angebote/{teil(marke)}/{teil(marke + ' ' + v['modelName'] + ' ' + v['title'])}/{nr}/", False
+
+
+def beitragstext(v):
     d = daten(v)
     f = d["fin"]
     finanz = ""
     if f:
         finanz = block(
-            f"² Finanzierungsbeispiel, monatliche Rate: {de(f['monthlyRate'], 2)} €",
-            f"Laufzeit: {f['paybackPeriod']} Monate",
-            f"Anzahlung: {de(f.get('initialPayment') or 0, 2)} €",
-            f"Nettodarlehensbetrag: {de(f['netCreditSum'], 2)} €",
-            f"Gebundener Sollzins p. a.: {de(f['nominalPercentageRate'], 2)} %",
-            f"Effektiver Jahreszins: {de(f['annualPercentageRate'], 2)} %",
-            f"Schlussrate: {de(f['finalPayment'], 2)} €" if f.get("finalPayment") else "",
-            f"Gesamtbetrag: {de(f['grossCreditSum'], 2)} €",
+            "² Finanzierungsbeispiel: " + zeile(
+                f"monatliche Rate {de(f['monthlyRate'], 2)} €",
+                f"Laufzeit {f['paybackPeriod']} Monate",
+                f"Anzahlung {de(f.get('initialPayment') or 0, 2)} €",
+                f"Nettodarlehensbetrag {de(f['netCreditSum'], 2)} €",
+                f"gebundener Sollzins p. a. {de(f['nominalPercentageRate'], 2)} %",
+                f"effektiver Jahreszins {de(f['annualPercentageRate'], 2)} %",
+                f"Schlussrate {de(f['finalPayment'], 2)} €" if f.get("finalPayment") else "",
+                f"Gesamtbetrag {de(f['grossCreditSum'], 2)} €"),
             f["infoHTML"].strip(),
             "Achtung! Kreditaufnahme kostet Geld.")
     tags = ["afk_automobile", v["manufacturerName"], v["modelName"], d["art"], "Straubing"]
     tags = ["".join(c for c in t if c.isalnum() or c == "_") for t in tags]
-    cap = "\n\n".join(x for x in [
-        block(d["name"], d["extras"]),
-        block(" · ".join(x for x in [d["art"], d["ez"], d["km"]] if x),
-              " · ".join(x for x in [d["ps"], d["getriebe"], d["sprit"], v.get("exteriorColorName")] if x),
-              "Nr. " + v["internalNumber"]),
+    return "\n\n".join(x for x in [
+        kurztext(v, d),
+        block(zeile(d["ez"], d["km"], d["ps"], d["getriebe"]),
+              f"Barpreis: {eur(v['price'])}, {d['steuer']}",
+              f"UPE: {eur(d['upe'])} ¹" if d["upe"] else ""),
+        f"Infos und Probefahrt: www.afkonline.de, Nr. {v['internalNumber']}",
+        " ".join(dict.fromkeys("#" + t for t in tags if t)),
         d["wltp"],
-        block(f"Barpreis: {eur(v['price'])}, {d['steuer']}", f"UPE: {eur(d['upe'])} ¹" if d["upe"] else ""),
-        finanz,
         "¹ Ehemaliger Neupreis (Unverbindliche Preisempfehlung des Herstellers am Tag der Erstzulassung). "
         "Preisvorteil und Ersparnis errechnen sich gegenüber diesem Neupreis." if d["upe"] else "",
-        " ".join(dict.fromkeys("#" + t for t in tags if t)),
+        finanz,
     ] if x)
-    wa = block(d["name"], " · ".join(x for x in [d["ez"], d["km"], d["ps"], d["getriebe"]] if x),
-               f"Barpreis: {eur(v['price'])}, {d['steuer']}", d["wltp"],
-               "Mehr auf www.afkonline.de/angebote/")
-    return cap, wa
 
 
 # ---------- Bilder ----------
+DUNKEL = "#16181b"
+CSS = f"""*{{box-sizing:border-box}}
+body{{margin:0;width:1080px;overflow:hidden;background:{DUNKEL};color:#fff;
+font-family:Arial,'Liberation Sans',sans-serif;display:flex;flex-direction:column}}
+.foto{{position:relative;width:1080px;flex:none;overflow:hidden}}
+.foto img{{width:100%;height:100%;object-fit:cover;display:block}}
+.feld{{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;padding:0 50px}}
+.name{{font-weight:bold;white-space:nowrap}}
+.grau{{color:#c4c8cd}}
+.rate{{position:absolute;left:0;bottom:36px;background:{DUNKEL};font:bold 42px Arial,'Liberation Sans';padding:18px 28px 18px 50px}}
+.prozent{{background:#fff;color:{DUNKEL};font-weight:bold;padding:3px 14px;margin-left:16px}}
+.werte{{display:grid;grid-template-columns:1fr 1fr;gap:22px 30px;margin:34px 0}}
+.werte small{{display:block;font-size:26px;color:#9aa0a6;margin-bottom:4px}}
+.werte b{{font-size:38px}}"""
+# Lange Zeilen verkleinern, bis sie in die Breite passen
+PASSEND = """document.querySelectorAll('.name').forEach(e => {
+  let g = parseFloat(getComputedStyle(e).fontSize);
+  while (e.scrollWidth > e.clientWidth && g > 24) e.style.fontSize = (--g) + 'px'; })"""
+
+
+def titelbild(v, d, foto):
+    e, f, upe = html.escape, d["fin"], d["upe"]
+    rate = f'<div class="rate">mtl. ca. {de(f["monthlyRate"])},- € ²</div>' if f else ""
+    warnung = '<div style="font-weight:bold;font-size:27px;margin-bottom:10px">Achtung! Kreditaufnahme kostet Geld.</div>' if f else ""
+    streich = (f'<div class="grau" style="font-size:36px;margin-top:14px"><s style="text-decoration-color:#e33">{eur(upe)} ¹</s>'
+               f'<span class="prozent">-{round((1 - v["price"] / upe) * 100)}%</span></div>') if upe else ""
+    wltp = f'<div class="grau" style="font-size:25px;margin-top:14px">{e(d["wltp"])}</div>' if d["wltp"] else ""
+    return f"""<div class="foto" style="height:890px"><img src="{foto}">{rate}</div>
+<div class="feld">{warnung}<div class="name" style="font-size:52px">{e(d['name'])}</div>
+<div class="grau name" style="font-size:31px;font-weight:normal;margin-top:8px">{e(zeile(d['ez'], d['km'], d['ps'], d['getriebe']))}</div>
+{streich}<div style="margin-top:8px"><b style="font-size:84px">{eur(v['price'])}</b>
+<span class="grau" style="font-size:27px;margin-left:14px">{e(d['steuer'])}</span></div>{wltp}</div>"""
+
+
+def fotobild(v, d, foto, innen):
+    """Außenfotos so groß, wie es ohne Abschneiden des Autos geht; Innenfotos dürfen seitlich beschnitten werden."""
+    e = html.escape
+    oben = f'<div class="feld"><div class="name" style="font-size:50px">{e(d["name"])}</div></div>'
+    if innen:
+        return (f'<div class="foto" style="height:1180px"><img src="{foto}"></div>{oben}')
+    fakten = e(zeile(d["ez"], d["km"], d["ps"]))
+    return f"""<div style="height:200px;display:flex">{oben}</div>
+<div class="foto" style="height:890px"><img src="{foto}"></div>
+<div class="feld"><b style="font-size:72px">{eur(v['price'])}</b>
+<div class="grau name" style="font-weight:normal;font-size:34px;margin-top:10px">{fakten}</div></div>"""
+
+
+def statusbild(v, d, foto):
+    """WhatsApp-Status: Beschreibung steht im Bild. Oben und unten bleibt Platz für die WhatsApp-Bedienung."""
+    e = html.escape
+    felder = [("Erstzulassung", d["ez"].removeprefix("EZ ")), ("Kilometerstand", d["km"]), ("Leistung", d["ps"]),
+              ("Getriebe", d["getriebe"]), ("Kraftstoff", d["sprit"]), ("Farbe", v.get("exteriorColorName") or "")]
+    werte = "".join(f"<div><small>{n}</small><b>{e(w)}</b></div>" for n, w in felder if w)
+    extras = f'<div class="grau name" style="font-weight:normal;font-size:34px;margin-top:10px">{e(d["extras"])}</div>' if d["extras"] else ""
+    wltp = f'<div class="grau" style="font-size:26px;margin-top:20px">{e(d["wltp"])}</div>' if d["wltp"] else ""
+    return f"""<div style="height:140px"></div>
+<div class="foto" style="height:890px"><img src="{foto}"></div>
+<div class="feld" style="justify-content:flex-start;padding-top:36px"><div class="name" style="font-size:56px">{e(d['name'])}</div>{extras}
+<div class="werte">{werte}</div>
+<div><b style="font-size:92px">{eur(v['price'])}</b></div>
+<div class="grau" style="font-size:28px">{e(d['steuer'])}</div>{wltp}</div>"""
+
+
 def seite(v, nr, story=False):
     d = daten(v)
-    e = html.escape
     hoehe = 1920 if story else 1350
-    foto = e(v["images"][nr - 1]["full"])
-    if nr != 1:
-        inhalt = f'<img src="{foto}" style="width:1080px;height:{hoehe}px;object-fit:contain">'
+    foto = html.escape(v["images"][nr - 1]["full"])
+    if story:
+        inhalt = statusbild(v, d, foto)
+    elif nr == 1:
+        inhalt = titelbild(v, d, foto)
     else:
-        f = None if story else d["fin"]
-        upe = 0 if story else d["upe"]
-        rate = (f'<div style="position:absolute;left:40px;bottom:20px;background:#000;color:#fff;font:bold 36px Arial;'
-                f'padding:16px 22px">mtl. ca. {de(f["monthlyRate"])},- € ²</div>') if f else ""
-        warnung = '<div style="font:bold 32px Arial;margin-bottom:16px">Achtung! Kreditaufnahme kostet Geld.</div>' if f else ""
-        streich = (f'<div style="font:38px Arial;color:#555;margin-top:14px"><s style="text-decoration-color:#d00">{eur(upe)} ¹</s>'
-                   f'<span style="background:#000;color:#fff;font:bold 34px Arial;padding:4px 14px;margin-left:16px">'
-                   f'-{round((1 - v["price"] / upe) * 100)}%</span></div>') if upe else ""
-        inhalt = f"""<div style="height:{180 if story else 0}px"></div>
-<div style="position:relative;height:810px"><img src="{foto}" style="width:1080px;height:810px;object-fit:cover">{rate}</div>
-<div style="padding:20px 50px">{warnung}<div style="font:bold 48px Arial">{e(d['name'])}</div>{streich}
-<div style="font:bold 88px Arial;margin-top:12px">{eur(v['price'])}</div>
-<div style="font:30px Arial;color:#444">{d['steuer']}</div>
-<div style="font:26px Arial;margin-top:22px">{d['wltp']}</div></div>"""
-    return (f'<!doctype html><meta charset="utf-8"><body style="margin:0;width:1080px;height:{hoehe}px;'
-            f'background:#fff;overflow:hidden">{inhalt}</body>'), hoehe
+        inhalt = fotobild(v, d, foto, innen=nr >= ERSTES_INNENFOTO)
+    return (f'<!doctype html><meta charset="utf-8"><style>{CSS}body{{height:{hoehe}px}}</style>'
+            f'<body>{inhalt}<script>{PASSEND}</script></body>'), hoehe
 
 
 def bilder_erzeugen(v):
@@ -190,15 +317,21 @@ def vorschlagen(v, zustand):
     nr = v["internalNumber"]
     if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
         raise RuntimeError(f"{nr}: WLTP-Werte fehlen.")
-    cap, wa = texte(v)
+    cap = beitragstext(v)
+    link, geprueft = fahrzeuglink(v)
     if len(cap) > 2200:
         raise RuntimeError(f"{nr}: Text zu lang.")
     dateien = bilder_erzeugen(v)
-    for datei in dateien:
+    for datei in dateien[:-1]:
         with open(datei, "rb") as f:
             tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
     meldung(cap)
-    meldung("Für den WhatsApp-Status (letztes Bild):\n\n" + wa)
+    meldung("Für den WhatsApp-Status, Bild und Link:" + ("" if geprueft else
+            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."))
+    with open(dateien[-1], "rb") as f:
+        tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link)
+    # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
+    zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
     zustand["offen"][kennung] = {"nr": nr, "cap": cap, "bilder": dateien[:-1]}
     meldung(f"Fahrzeug {nr} posten? (Antwort dauert bis zu 30 Minuten)", reply_markup=json.dumps(
