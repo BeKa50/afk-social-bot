@@ -385,7 +385,7 @@ def vorbereiten(v, d, extras, runde=0):
     ez = re.sub(r"EZ \d\d\.(\d\d\.\d{4})", lambda m: "EZ " + m[1].replace(".", "/"), d["ez"])
     preis = f"{v['price']:,.0f}".replace(",", ".") + ",- €"
     ende = textbild((preis, 170, D, 560, 0), (d["steuer"], 36, M, 625, 0), (zeile(ez, d["km"], d["ps"]), 46, M, 1345, 0),
-                    (d["wltp"], 31, M, 1410, 0), ("Straubing  ·  Link im Profil", 40, M, 1745, 0), logo=1500)
+                    (d["wltp"], 31, M, 1410, 0), ("Straubing  ·  www.afkonline.de", 40, M, 1745, 0), logo=1500)
     erste, zweite = (("front", "heck34") if nummer % 2 == 0 else ("heck34", "front"))
     # Blickrichtung: Beim Heck auf der Seite beginnen, die näher an der Kamera ist
     def seite(k):
