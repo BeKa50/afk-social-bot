@@ -738,9 +738,15 @@ def antwort_verarbeiten(text, zustand, aktuell):
             ablehnen(zustand["offen"][kennung], kennung, zustand)
         else:
             freigeben(zustand["offen"][kennung], kennung, zustand, aktuell, aktion == POSTEN)
+    elif zustand["offen"] or zustand["loeschen"]:  # jede andere Nachricht holt weggedrückte Tasten zurück
+        meldung("Hier sind die Tasten wieder. 👇", zustand)
+    else:
+        meldung("Gerade ist nichts offen. Der nächste Vorschlag kommt von allein.")
 
 
 def antworten(zustand, aktuell, warten=0):
+    """Verarbeitet neue Nachrichten und meldet zurück, ob welche dabei waren."""
+    geantwortet = False
     for u in tg("getUpdates", offset=zustand["offset"], timeout=warten,
                 allowed_updates=json.dumps(["message", "callback_query"])):
         zustand["offset"] = u["update_id"] + 1
@@ -753,7 +759,9 @@ def antworten(zustand, aktuell, warten=0):
         m = u.get("message") or {}
         if str(m.get("from", {}).get("id")) == env("TELEGRAM_CHAT_ID") and m.get("text"):
             antwort_verarbeiten(m["text"].strip(), zustand, aktuell)
+            geantwortet = True
         speichern(zustand)
+    return geantwortet
 
 
 def auf_antwort_warten(zustand, aktuell):
@@ -774,7 +782,7 @@ def main():
     sofort = [v for v in alle if verfuegbar(v)]
     aktuell = {v["internalNumber"]: v for v in sofort}
     facebook_nachholen(zustand, aktuell)
-    antworten(zustand, aktuell)
+    da = antworten(zustand, aktuell)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch:
         neu = False
@@ -791,7 +799,7 @@ def main():
         verkauft_melden(alle, zustand)
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
-    if neu:
+    if neu or da:
         auf_antwort_warten(zustand, aktuell)
         speichern(zustand)
 
