@@ -18,6 +18,7 @@ POSTZEITEN = {12: 11, 19: 17}     # Uhrzeit, zu der geplante Beiträge online ge
 WOCHE = [[19, 12], [19, 12], [12, 19], [12, 19], [19], [19], [19]]
 VIELE_NEUE = 5                    # ab so vielen noch nie geposteten Fahrzeugen gibt es Mo-Do zwei Vorschläge am Tag
 PAUSE_OHNE_NEUE = [4, 5]          # sind alle Fahrzeuge schon gepostet, ist Freitag und Samstag Pause
+FUER_ALTE = [(1, 12), (3, 19), (6, 19)]  # Di 12, Do 19 und So 19 Uhr gehören Fahrzeugen mit langer Standzeit
 STANDZEIT = 30                    # erst so viele Tage nach dem Einstellen wird ein Fahrzeug erneut beworben
 VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf wach, weil GitHub nur etwa stündlich startet
 WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwei Beiträgen zum selben Fahrzeug
@@ -620,15 +621,26 @@ def neue_fahrzeuge(sofort, zustand):
             if v["internalNumber"] not in erledigt and zustand["zurueckgestellt"].get(v["internalNumber"]) != stand(v)]
 
 
-def wiederholbar(sofort, zustand, tag):
-    """Gepostete Fahrzeuge, die am genannten Tag wieder dran sein dürfen. Der älteste Beitrag zuerst,
-    dadurch rotiert der ganze Bestand."""
+def tage_seit(datum, tag):
+    return (datetime.fromisoformat(tag) - datetime.fromisoformat((datum or "2000-01-01")[:10])).days
+
+
+def reihenfolge(sofort, zustand, tag, zeit):
+    """Fahrzeuge für einen Platz im Plan als Paare (Fahrzeug, letzter Beitrag oder None), das passendste zuerst.
+    Normal kommen Neuzugänge zuerst. Die Plätze aus FUER_ALTE gehören Fahrzeugen mit langer Standzeit,
+    damit sie auch bei vielen Neuzugängen drankommen."""
     aktuell = {v["internalNumber"]: v for v in sofort}
     offen = {p["nr"] for p in zustand["offen"].values()}
-    alt = lambda datum: (datetime.fromisoformat(tag) - datetime.fromisoformat(datum[:10])).days
-    return [(p, aktuell[p["nr"]]) for p in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"])
-            if p["nr"] in aktuell and p["nr"] not in offen and alt(p["datum"]) >= WIEDERHOLEN
-            and alt(aktuell[p["nr"]].get("vehicleCreatedAt") or "2000-01-01") >= STANDZEIT]
+    neue = neue_fahrzeuge(sofort, zustand)
+    alte = [aktuell[p["nr"]] | {"beitrag": p} for p in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"])
+            if p["nr"] in aktuell and p["nr"] not in offen and tage_seit(p["datum"], tag) >= WIEDERHOLEN
+            and tage_seit(aktuell[p["nr"]].get("vehicleCreatedAt"), tag) >= STANDZEIT]
+    alte = [(v, v.pop("beitrag")) for v in alte]
+    paare = [(v, None) for v in neue]
+    if (datetime.fromisoformat(tag).weekday(), zeit) in FUER_ALTE:
+        lange = [(v, None) for v in reversed(neue) if tage_seit(v.get("vehicleCreatedAt"), tag) >= STANDZEIT]
+        return lange + alte + [p for p in paare if p not in lange]
+    return paare + alte
 
 
 def postzeiten(wochentag, neue):
@@ -648,18 +660,18 @@ def tagesvorschlag(sofort, zustand):
     zeiten = zustand["tag"].setdefault("zeiten", postzeiten(jetzt().weekday(), len(neue)))
     if zustand["tag"]["anzahl"] >= sum(jetzt().hour >= POSTZEITEN[z] for z in zeiten):
         return False
-    for v in neue:
+    for v, post in reihenfolge(sofort, zustand, heute_datum(), zeiten[zustand["tag"]["anzahl"]]):
         nr = v["internalNumber"]
-        try:
-            vorschlagen(v, zustand)
-            zustand["tag"]["anzahl"] += 1
-            return True
-        except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
-            zustand["zurueckgestellt"][nr] = stand(v)
-            meldung(f"{fehler} Ich überspringe das Fahrzeug, bis sich die Daten ändern.")
-    for post, v in wiederholbar(sofort, zustand, heute_datum()):
-        nr = v["internalNumber"]
-        tage = (datetime.fromisoformat(heute_datum()) - datetime.fromisoformat(post["datum"])).days
+        if not post:
+            try:
+                vorschlagen(v, zustand)
+                zustand["tag"]["anzahl"] += 1
+                return True
+            except Unvollstaendig as fehler:  # erst wieder versuchen, wenn sich die Daten ändern
+                zustand["zurueckgestellt"][nr] = stand(v)
+                meldung(f"{fehler} Ich überspringe das Fahrzeug, bis sich die Daten ändern.")
+                continue
+        tage = tage_seit(post["datum"], heute_datum())
         try:
             vorschlagen(v, zustand, f"🔁 {nr} ist noch nicht verkauft, der letzte Beitrag ist {tage} Tage her. "
                         "Hier ist eine neue Variante:", runde=post.get("runde", 0) + 1, wiederholung=True)
@@ -677,22 +689,20 @@ def wochenplan(sofort, zustand):
     if heute.weekday() or jetzt().hour < 8 or zustand.get("wochenplan") == heute_datum() or not zustand.get("instagram_ok"):
         return
     zustand["wochenplan"] = heute_datum()
-    neue, dran, zeilen = neue_fahrzeuge(sofort, zustand), set(), []
-    anzahl_neue = len(neue)
+    dran, zeilen = set(), []
+    anzahl_neue = rest = len(neue_fahrzeuge(sofort, zustand))
     for i, name in enumerate(("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")):
         tag = (heute + timedelta(days=i)).date().isoformat()
-        for zeit in postzeiten(i, len(neue)):
-            if neue:
-                v, zeichen = neue.pop(0), "🆕"
-            else:
-                v = next((v for _, v in wiederholbar(sofort, zustand, tag) if v["internalNumber"] not in dran), None)
-                zeichen = "🔁"
+        for zeit in postzeiten(i, rest):
+            v, post = next((p for p in reihenfolge(sofort, zustand, tag, zeit) if p[0]["internalNumber"] not in dran),
+                           (None, None))
             if v:
+                rest -= not post
                 dran.add(v["internalNumber"])
-                zeilen.append(f"{name} {zeit} Uhr {zeichen} {daten(v)['name']} ({v['internalNumber']})")
+                zeilen.append(f"{name} {zeit} Uhr {'🔁' if post else '🆕'} {daten(v)['name']} ({v['internalNumber']})")
     meldung(f"📅 Plan für diese Woche\nNoch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
             + ("\n".join(zeilen) or "Diese Woche ist nichts dran.")
-            + "\n\n🆕 neu, 🔁 Wiederholung mit anderem Foto und Text. Neuzugänge rutschen nach vorn. "
+            + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text. Neuzugänge rutschen nach vorn. "
             "Du bekommst jeden Vorschlag wie gewohnt zur Freigabe.")
 
 
