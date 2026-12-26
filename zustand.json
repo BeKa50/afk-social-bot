@@ -65,7 +65,10 @@
  "instagram_seit": "2026-12-26",
  "tag": {
   "datum": "2026-12-26",
-  "anzahl": 2
+  "anzahl": 2,
+  "zeiten": [
+   19
+  ]
  },
  "facebook_offen": {}
 }
