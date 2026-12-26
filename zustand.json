@@ -1,9 +1,45 @@
 {
  "offset": 628582833,
- "offen": {},
+ "offen": {
+  "1798294241": {
+   "nr": "S.21107",
+   "cap": "👍 Ehrliches Auto für kleines Geld: Opel Corsa.\nMit dabei: Rückfahrkamera und Sitzheizung.\n\nEZ 18.06.2019 · 109.850 km · 101 PS · Schaltgetriebe\nBarpreis: 5.990,- €, differenzbesteuert nach § 25a UStG\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21107\n\n#afk_automobile #Opel #Corsa #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 6,7 l/100km · CO₂ komb.: 151 g/km · CO₂-Klasse: E",
+   "fb_text": "👍 Ehrliches Auto für kleines Geld: Opel Corsa.\nMit dabei: Rückfahrkamera und Sitzheizung.\n\nEZ 18.06.2019 · 109.850 km · 101 PS · Schaltgetriebe\nBarpreis: 5.990,- €, differenzbesteuert nach § 25a UStG\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/Opel/Opel-Corsa-1-4-Turbo-120-Jahre/S.21107/\n\n#afk_automobile #Opel #Corsa #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 6,7 l/100km · CO₂ komb.: 151 g/km · CO₂-Klasse: E",
+   "bilder": [
+    "bilder/S21107-1798294224-1.jpg",
+    "bilder/S21107-1798294224-3.jpg",
+    "bilder/S21107-1798294224-5.jpg",
+    "bilder/S21107-1798294224-8.jpg",
+    "bilder/S21107-1798294224-10.jpg"
+   ],
+   "status": "bilder/S21107-1798294224-status.jpg",
+   "stand": {
+    "Preis": "5.990,- €",
+    "UPE": "",
+    "Finanzierung": "",
+    "Bezeichnung": "Opel Corsa 1.4 Turbo 120 Jahre Metallic | SHZ | RFK",
+    "Erstzulassung": "18.06.2019",
+    "Kilometerstand": "109.850 km",
+    "Leistung": "101 PS",
+    "Getriebe": "Schaltgetriebe",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "Tiefsee Blau",
+    "Besteuerung": "differenzbesteuert nach § 25a UStG",
+    "Verbrauch": "WLTP komb.: 6,7 l/100km · CO₂ komb.: 151 g/km · CO₂-Klasse: E",
+    "Beschreibung": "f00f0bec4c39"
+   },
+   "runde": 0,
+   "wiederholung": false
+  }
+ },
  "abgelehnt": [],
  "gepostet": {},
  "zurueckgestellt": {},
- "instagram_ok": false,
- "loeschen": {}
+ "instagram_ok": true,
+ "loeschen": {},
+ "instagram_seit": "2026-12-26",
+ "tag": {
+  "datum": "2026-12-26",
+  "anzahl": 1
+ }
 }
