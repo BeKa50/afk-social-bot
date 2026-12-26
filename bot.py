@@ -543,7 +543,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False):
         with open(datei, "rb") as f:
             tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
     meldung(cap)
-    meldung("Für den WhatsApp-Status, Bild und Link:" + ("" if geprueft else
+    meldung("Für deinen WhatsApp-Kanal und Status, Bild und Link:" + ("" if geprueft else
             "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."))
     with open(dateien[-1], "rb") as f:
         tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link)
