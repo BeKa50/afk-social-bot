@@ -230,7 +230,8 @@ def detail_ebenen(im, tiefe):
 
 def nah(s, fx, fy, zoom, seitlich, hoch, scharf, licht):
     """Nahaufnahme mit Raumtiefe: Was weit vor oder hinter dem Punkt „scharf“ liegt, wird leicht unscharf."""
-    x0, y0 = fx + (xx - W / 2) / zoom, fy + (yy - H / 2) / zoom
+    ganz = zoom < H / 900             # das Foto füllt die Höhe nicht: oben und unten weich ins Dunkle auslaufen lassen
+    x0, y0 = fx + (xx - W / 2) / zoom, fy + (yy - (880 if ganz else H / 2)) / zoom
     ebene, sx, sy = float(s["tiefe"][scharf[1], scharf[0]]), x0, y0
     for _ in range(3):
         d = holen(s["tiefe"], sx, sy, 1, cv2.BORDER_REPLICATE) - ebene
@@ -239,6 +240,11 @@ def nah(s, fx, fy, zoom, seitlich, hoch, scharf, licht):
     unscharf = cv2.resize(cv2.GaussianBlur(cv2.resize(c, (W // 4, H // 4), interpolation=cv2.INTER_AREA), (0, 0), 3.2), (W, H))
     w = np.clip((np.abs(d) - .16) / .3, 0, 1)[..., None]
     c = linear(c * (1 - w) + unscharf * w)
+    if ganz:
+        kante = np.clip(np.minimum(y0 - 8, 892 - y0) / 170, 0, 1)
+        kante = (kante * kante * (3 - 2 * kante))[..., None]
+        grund = cv2.GaussianBlur(cv2.resize(s["farbe"], (27, 48), interpolation=cv2.INTER_AREA), (0, 0), 5)
+        c = c * kante + linear(cv2.resize(grund, (W, H), interpolation=cv2.INTER_CUBIC)) * .22 * (1 - kante)
     x = xx - W / 2
     rand = np.clip(1.08 - .75 * ((x / 760) ** 2 + ((yy - H * .47) / 1150) ** 2), .06, 1)
     streif = np.exp(-((x / W + .25 * (yy - H / 2) / H + 1 - 2.2 * licht) / .28) ** 2)
@@ -301,8 +307,8 @@ def szene(i, schlag):
                        .5 + .45 * weich(min(1, t * 2)), .7), s["text"], rein((sek - .25) / .6))
     fahrt = {"felge": (575 + 50 * t, 470, 2.25 + .25 * t, -1 + 2 * t, .3, (600, 450)),
              "lenkrad": (560 - 40 * t, 500 - 10 * t, 2.2 + .2 * t, 1 - 2 * t, 0, (540, 480)),
-             "carplay": (470 + 260 * weich(t), 440, 2.25, -.7 + 1.4 * t, 0, (600, 420)),
-             "cockpit": (560 + 80 * t, 440, 2.2 + .25 * t, -1 + 2 * t, 0, (600, 420))}[s["art"]]
+             "carplay": (590 + 20 * t, 440, .98 + .07 * t, -.8 + 1.6 * t, 0, (600, 420)),
+             "cockpit": (585 + 30 * t, 430, 1.22 + .12 * t, -1 + 2 * t, 0, (600, 420))}[s["art"]]
     return nah(e, *fahrt, t), s["text"], rein((sek - .1) / .35)
 
 
