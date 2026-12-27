@@ -969,12 +969,40 @@ def aufraeumen(nr, zustand, loeschen):
         meldung(f"Der Beitrag zu {nr} ist gelöscht. 🗑" if loeschen else f"{nr} ist abgehakt.", zustand)
 
 
+def scout_lauf(zustand):
+    """Wöchentlicher Reichweiten-Bericht. Ein Fehler darin darf das Posten nie stören."""
+    rest = naechste_postzeit(zustand)
+    if rest is not None and rest < 15 * 60:
+        return  # erst der geplante Beitrag, der Bericht kommt beim nächsten Mal
+    try:
+        import scout
+        if scout.lauf(zustand, ig, konto, meldung, facebook_login()):
+            speichern(zustand)
+    except Exception as fehler:
+        print(f"Scout: {grund_text(fehler)}")  # ohne Adresse, darin stünde das Token
+        try:
+            meldung(f"🔎 Der Reichweiten-Bericht hat nicht geklappt: {grund_text(fehler)}")
+        except Exception:
+            pass
+
+
+def scout_befehl(text, zustand):
+    try:
+        import scout
+        return scout.befehl(text, zustand)
+    except Exception as fehler:
+        print(f"Scout: {grund_text(fehler)}")  # ohne Adresse, darin stünde das Token
+
+
 def antwort_verarbeiten(text, gesendet, zustand):
     aktion, _, nr = text.partition(" · ")
     aktion = POSTEN_ALT.get(aktion, aktion)
     if wunsch := re.fullmatch(r"reel\s+(?:s\.?\s*)?(\d{4,6})", text, re.I):
         zustand["reelwunsch"] = f"S.{wunsch[1]}"
         meldung(f"🎬 Ich baue ein Reel zu S.{wunsch[1]}. Das dauert etwa zehn Minuten.")
+        return
+    if auskunft := scout_befehl(text, zustand):
+        meldung(auskunft)
         return
     plan = re.fullmatch(re.escape(PLANEN) + r"(Heute|Morgen) \d+ Uhr", aktion)
     if aktion in (LOESCHEN, ERLEDIGT):
@@ -1028,6 +1056,7 @@ def auf_antwort_warten(zustand, wach):
         antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50)
         if reelwunsch(zustand):
             ende = time.time() + WARTEN
+        scout_lauf(zustand)
 
 
 def main():
@@ -1064,6 +1093,7 @@ def main():
         verkauft_melden(alle, zustand)
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
+    scout_lauf(zustand)
     auf_antwort_warten(zustand, neu or da)
     videos_aufraeumen(zustand)
     speichern(zustand)
