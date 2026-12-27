@@ -441,8 +441,13 @@ def video_ablegen(datei):
     """Legt das Video bis zur Freigabe bei GitHub als Anhang ab, damit das Verzeichnis selbst klein bleibt."""
     ablage = github("GET", "releases/tags/reels") or github("POST", "releases", json={
         "tag_name": "reels", "name": "Reels", "body": "Zwischenablage für Reels, wird automatisch geleert.", "prerelease": True})
-    return github("POST", f"releases/{ablage['id']}/assets", "uploads", params={"name": datei.name},
-                  data=datei.read_bytes(), kopf={"Content-Type": "video/mp4"})["browser_download_url"]
+    adresse = github("POST", f"releases/{ablage['id']}/assets", "uploads", params={"name": datei.name},
+                     data=datei.read_bytes(), kopf={"Content-Type": "video/mp4"})["browser_download_url"]
+    try:  # die App neu veröffentlichen, damit das Reel dort abspielbar ist
+        github("POST", "actions/workflows/app.yml/dispatches", json={"ref": env("GITHUB_REF_NAME")})
+    except (RuntimeError, requests.RequestException) as fehler:
+        print(f"App: Reel nicht bereitgestellt ({type(fehler).__name__})")
+    return adresse
 
 
 def video_laden(url):
