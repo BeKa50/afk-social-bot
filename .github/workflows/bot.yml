@@ -38,7 +38,7 @@ jobs:
           git config user.email "afk-bot@users.noreply.github.com"
       - run: python bot.py
         env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_TOKEN: ${{ vars.TELEGRAM != 'aus' && secrets.TELEGRAM_TOKEN || '' }}   # Variable TELEGRAM = aus trennt Telegram, löschen verbindet es wieder
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           APP_ZUGANG: ${{ secrets.APP_ZUGANG }}   # Schlüssel der AFK App, leer = App aus
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
