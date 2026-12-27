@@ -100,7 +100,10 @@
      205,
      1798397242
     ]
-   ]
+   ],
+   "video": "https://github.com/BeKa50/afk-social-bot/releases/download/reels/S21028S21077-1798406683.mp4",
+   "reelstil": "duell",
+   "titel_ms": 1900
   }
  },
  "abgelehnt": [
@@ -490,5 +493,8 @@
    "tag": "2026-12-27"
   }
  ],
- "archiv": {}
+ "archiv": {},
+ "musik_verlauf": [
+  "weiter"
+ ]
 }
