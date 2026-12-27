@@ -111,7 +111,13 @@
   },
   "geprueft": [],
   "gesehen": [],
-  "ideen": []
+  "ideen": [
+   0,
+   1,
+   2
+  ],
+  "zuletzt": "2026-12-27",
+  "follower": 258
  },
  "menue": 1
 }
