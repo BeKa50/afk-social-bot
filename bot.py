@@ -28,6 +28,7 @@ WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwe
 REEL_TAGE = [1, 3, 6]             # Di, Do und So ist der letzte Vorschlag des Tages ein Reel statt eines Bilderbeitrags
 REEL_FOTOS = 25                   # Fahrzeuge mit weniger Fotos kommen an diesen Plätzen erst zuletzt dran
 VERGLEICH_TAGE = [0, 2, 5]        # Mo, Mi und Sa ist der letzte Vorschlag des Tages ein Duell oder Vergleich mehrerer Autos
+ABSTAND = 2                       # weniger Stunden dürfen nicht zwischen zwei Beiträgen liegen, sonst nehmen sie sich Reichweite
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
 PLANEN = "⏰ "                    # Beispiel: „⏰ Heute 19 Uhr · S.21085“
@@ -1037,6 +1038,17 @@ def reel_dran(wochentag, zeiten, zeit):
     return wochentag in REEL_TAGE and zeit == zeiten[-1]
 
 
+def belegt(zustand, tag, stunde, ausser=None):
+    """Der Beitrag, der an diesem Tag schon um diese Zeit online geht oder gegangen ist."""
+    for kennung, p in zustand["offen"].items():
+        if kennung != ausser and p.get("geplant"):
+            wann = datetime.fromisoformat(p["geplant"])
+            if wann.date().isoformat() == tag and abs(wann.hour - stunde) < ABSTAND:
+                return p
+    return next((p for p in zustand["gepostet"].values()
+                 if p.get("datum") == tag and "stunde" in p and abs(p["stunde"] - stunde) < ABSTAND), None)
+
+
 def tagesvorschlag(sofort, zustand):
     if not zustand.get("instagram_ok") or len(zustand["offen"]) >= MAX_OFFEN:
         return False
@@ -1048,6 +1060,9 @@ def tagesvorschlag(sofort, zustand):
     if zustand["tag"]["anzahl"] >= sum(jetzt().hour >= POSTZEITEN[z] for z in zeiten):
         return False
     zeit = zeiten[zustand["tag"]["anzahl"]]
+    if belegt(zustand, heute_datum(), zeit):  # der Platz ist schon vergeben, das Fahrzeug kommt beim nächsten dran
+        zustand["tag"]["anzahl"] += 1
+        return False
     als_reel = reel_dran(jetzt().weekday(), zeiten, zeit)
     if vergleich_dran(jetzt().weekday(), zeiten, zeit, zustand) and vergleich_vorschlagen(sofort, zustand):
         zustand["tag"]["anzahl"] += 1
@@ -1096,7 +1111,7 @@ def plan_eintraege(sofort, zustand):
         if not i and zustand.get("tag", {}).get("datum") == heute_datum():
             zeiten, schon = zustand["tag"].get("zeiten", zeiten), zustand["tag"].get("anzahl", 0)
         for zeit in zeiten[schon:]:
-            if not i and zeit <= jetzt().hour:
+            if not i and zeit <= jetzt().hour or belegt(zustand, tag.date().isoformat(), zeit):
                 continue
             als_reel = reel_dran(tag.weekday(), zeiten, zeit)
             k = vergleich_dran(tag.weekday(), zeiten, zeit, zustand) and next(iter(vergleich_moeglich(sofort, zustand, verlauf, tag.date().isoformat())), None)
@@ -1194,7 +1209,7 @@ def freigeben(post, kennung, zustand, mit_story):
         link = ""
     alte = {m: p for m, p in zustand["gepostet"].items() if p["nr"] == nr}
     zustand["gepostet"] = {m: p for m, p in zustand["gepostet"].items() if p["nr"] != nr}
-    zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(),
+    zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(), "stunde": jetzt().hour,
                                       "fotos": post.get("fotos"),
                                       "runde": post.get("runde", 0)}
     if post.get("nrn"):
@@ -1533,7 +1548,9 @@ def app_auftrag(a, zustand):
             if not jetzt() < ziel < jetzt() + timedelta(days=15) or not 9 <= ziel.hour <= 20:
                 raise RuntimeError("Dieser Zeitpunkt geht nicht. Möglich ist 9 bis 20 Uhr in den nächsten 14 Tagen.")
             post["geplant"] = ziel.isoformat()
-            meldung(f"{post['nr']} geht am {ziel:%d.%m. um %H Uhr} online. ⏰", zustand)
+            anderer = belegt(zustand, ziel.date().isoformat(), ziel.hour, kennung)
+            meldung(f"{post['nr']} geht am {ziel:%d.%m. um %H Uhr} online. ⏰"
+                    + (f"\nAchtung: Fast zur selben Zeit ist auch {anderer['nr']} dran." if anderer else ""), zustand)
         else:  # nur der Werbetext oben. Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben unverändert.
             text = "\n".join(z.strip() for z in str(a.get("text") or "").splitlines() if z.strip())
             if not text:
