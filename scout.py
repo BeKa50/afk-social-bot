@@ -20,6 +20,8 @@ ZEITLIMIT = 300           # Sekunden, danach wird mit dem Gefundenen berichtet
 BRANCHE = re.compile(r"auto|kfz|car|werkstatt|garage|motors", re.I)
 FELDER = "id,caption,like_count,comments_count,view_count,media_product_type,timestamp,permalink"
 
+ZAHLEN = {}               # die Werte des letzten Berichts für die App, wird nicht gespeichert
+
 # Worum es in einem Reel geht, erkannt am Text darunter
 THEMEN = {
     "werkstatt": r"werkstatt|mechanik|mechatronik|reparatur|service|reifen|tüv|\bhu\b|ölwechsel",
@@ -301,6 +303,7 @@ def eigene(s, ig, ich):
     profil = ig("GET", ich, fields="followers_count")
     follower, vorher = profil.get("followers_count", 0), s.get("follower")
     s["follower"] = follower
+    ZAHLEN.update(follower=follower, neu=follower - vorher if vorher is not None else None)
     zeilen.append(f"Follower: {zahl(follower)}" + (f" ({follower - vorher:+d} seit dem letzten Bericht)" if vorher is not None else ""))
     try:
         bis = int(time.time())
@@ -308,6 +311,7 @@ def eigene(s, ig, ich):
             d = ig("GET", f"{ich}/insights", metric=name, period="day", metric_type="total_value",
                    since=bis - 7 * 86400, until=bis)["data"]
             if d:
+                ZAHLEN[name] = d[0].get("total_value", {}).get("value", 0)
                 zeilen.append(f"{text}: {zahl(d[0].get('total_value', {}).get('value', 0))}")
     except (RuntimeError, KeyError) as f:
         fehler = f
@@ -320,6 +324,9 @@ def eigene(s, ig, ich):
             fehler = f
     if gemessen:
         gemessen.sort(key=lambda m: m.get("views", 0), reverse=True)
+        ZAHLEN["weiter"] = sum(m.get("shares", 0) for m in gemessen)
+        ZAHLEN["beitraege"] = [{"titel": kurz(m.get("caption"), 60), "aufrufe": m.get("views", 0), "link": m.get("permalink", "")}
+                               for m in gemessen[:6]]
         gruppen = {"🚗 Fahrzeuge": [], "🙋 Team und andere": []}
         for m in gemessen:
             auto = re.search(r"Nr\. S\.\d+", m.get("caption") or "")
@@ -364,9 +371,12 @@ def rechte_hinweis(fehler):
 
 def bericht(s, ig, ich, facebook):
     teile = []
+    ZAHLEN.clear()
     if facebook:
         alle, hinweise, fehler = branche(s, ig, ich)
         top = ausreisser(s, alle)
+        ZAHLEN["branche"] = [{"konto": m["konto"], "aufrufe": m["view_count"], "faktor": round(m["faktor"]),
+                              "titel": kurz(m.get("caption")), "link": m.get("permalink", "")} for m in top]
         text = "🔥 Das macht in der Branche gerade Reichweite\n"
         if fehler:
             text += rechte_hinweis(fehler)

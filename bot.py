@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
+import app_anbindung as app
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
@@ -60,6 +61,11 @@ def antwort(r, dienst):
 
 
 def tg(methode, files=None, **daten):
+    if not env("TELEGRAM_TOKEN"):  # Telegram ist abgeschaltet, es läuft nur noch die App
+        if methode == "getUpdates":
+            time.sleep(daten.get("timeout") or 0)
+            return []
+        return {}
     url = f"https://api.telegram.org/bot{env('TELEGRAM_TOKEN')}/{methode}"
     return antwort(requests.post(url, data=daten, files=files, timeout=90), "Telegram")["result"]
 
@@ -93,7 +99,9 @@ def tastatur(zeilen):
                        "resize_keyboard": True, "is_persistent": True})
 
 
-def meldung(text, zustand=None, knoepfe=None):
+def meldung(text, zustand=None, knoepfe=None, leise=False):
+    if not leise:  # leise = nur für Telegram gedacht
+        app.notiz(text)
     extra = {"reply_markup": tastatur(knoepfe) if knoepfe else tasten(zustand)} if knoepfe or zustand else {}
     return tg("sendMessage", chat_id=env("TELEGRAM_CHAT_ID"), text=text[:4096], **extra)
 
@@ -129,6 +137,7 @@ def speichern(zustand):
         git("commit", "-m", "Stand aktualisiert")
         git("pull", "--rebase")
         git("push")
+    app_zeigen(zustand)
 
 
 # ---------- Fahrzeugdaten und Texte ----------
@@ -691,9 +700,10 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
     for datei in [] if video else dateien[:-1]:
         with open(datei, "rb") as f:
             merken(nachrichten, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}))
-    merken(nachrichten, meldung(cap))
+    merken(nachrichten, meldung(cap, leise=True))
     merken(whatsapp, meldung("Für deinen WhatsApp-Kanal und Status, Bild und Link:" + ("" if geprueft else
-            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen.")))
+            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."), leise=True))
+    app_whatsapp(nr, daten(v)["name"], dateien[-1], link, geprueft)
     with open(dateien[-1], "rb") as f:
         merken(whatsapp, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link))
     # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
@@ -712,8 +722,9 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
                 f"{datetime.fromisoformat(termin):%d.%m. um %H Uhr} online. ⏰\nDu musst nichts mehr tun. "
                 "Gefällt sie dir nicht, tippe auf Ablehnen.", zustand))
         return
+    app.melden(f"{daten(v)['name']} wartet auf deine Freigabe.", "Neues Reel" if video else "Neuer Vorschlag")
     merken(nachrichten, meldung(f"{'Reel zu' if video else 'Fahrzeug'} {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
-            "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand))
+            "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand, leise=True))
 
 
 def loeschen_anbieten(zustand, media_id, post, text):
@@ -861,14 +872,14 @@ def wochenplan(sofort, zustand):
     if jetzt().weekday() or jetzt().hour < 8 or zustand.get("wochenplan") == heute_datum() or not zustand.get("instagram_ok"):
         return
     zustand["wochenplan"] = heute_datum()
-    meldung("📅 Plan für diese Woche\n" + plan_text(sofort, zustand))
+    meldung("📅 Plan für diese Woche\n" + plan_text(sofort, zustand), leise=True)
 
 
-def plan_text(sofort, zustand):
-    """Was in den nächsten sieben Tagen voraussichtlich vorgeschlagen wird."""
+def plan_eintraege(sofort, zustand):
+    """Was in den nächsten sieben Tagen voraussichtlich vorgeschlagen wird: (Tag, Stunde, als Reel, Fahrzeug, letzter Beitrag)."""
     heute = datetime.fromisoformat(heute_datum())
-    dran, zeilen = set(), []
-    anzahl_neue = rest = len(neue_fahrzeuge(sofort, zustand))
+    dran, eintraege = set(), []
+    rest = len(neue_fahrzeuge(sofort, zustand))
     for i in range(7):
         tag = heute + timedelta(days=i)
         zeiten = postzeiten(tag.weekday(), rest)
@@ -884,8 +895,15 @@ def plan_text(sofort, zustand):
             if v:
                 rest -= not post
                 dran.add(v["internalNumber"])
-                zeilen.append(f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {zeit} Uhr {'🔁' if post else '🆕'}"
-                              f"{'🎬' if als_reel else ''} {daten(v)['name']} ({v['internalNumber']})")
+                eintraege.append((tag, zeit, als_reel, v, post))
+    return eintraege
+
+
+def plan_text(sofort, zustand):
+    anzahl_neue = len(neue_fahrzeuge(sofort, zustand))
+    zeilen = [f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {zeit} Uhr {'🔁' if post else '🆕'}"
+              f"{'🎬' if als_reel else ''} {daten(v)['name']} ({v['internalNumber']})"
+              for tag, zeit, als_reel, v, post in plan_eintraege(sofort, zustand)]
     return (f"Noch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
             + ("\n".join(zeilen) or "Es ist nichts dran.")
             + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text, 🎬 als Reel. Neuzugänge rutschen nach vorn. "
@@ -998,9 +1016,9 @@ def ablehnen(post, kennung, zustand):
     chat_aufraeumen(post, auch_whatsapp=True)
 
 
-def aufraeumen(nr, zustand, loeschen):
-    """Beiträge zu verkauften oder ersetzten Fahrzeugen löschen oder abhaken."""
-    for media_id in [m for m, p in zustand["loeschen"].items() if p["nr"] == nr]:
+def aufraeumen(nr, zustand, loeschen, nur=None):
+    """Beiträge zu verkauften oder ersetzten Fahrzeugen löschen oder abhaken. Mit nur geht es um genau einen Beitrag."""
+    for media_id in [m for m, p in zustand["loeschen"].items() if p["nr"] == nr and nur in (None, m)]:
         if loeschen:
             try:
                 eintrag = zustand["loeschen"][media_id]
@@ -1023,7 +1041,11 @@ def scout_lauf(zustand):
         return  # erst der geplante Beitrag, der Bericht kommt beim nächsten Mal
     try:
         import scout
-        if scout.lauf(zustand, ig, konto, meldung, facebook_login()):
+        teile = []
+        if scout.lauf(zustand, ig, konto, lambda t: (teile.append(t), meldung(t, leise=True)), facebook_login()):
+            if app.aktiv():
+                app.privat()["bericht"] = {"zeit": int(time.time()), "zahlen": scout.ZAHLEN, "texte": teile}
+                app.melden("Der neue Reichweiten-Bericht ist da.", "Bericht", "zahlen")
             speichern(zustand)
     except Exception as fehler:
         print(f"Scout: {grund_text(fehler)}")  # ohne Adresse, darin stünde das Token
@@ -1160,14 +1182,16 @@ def antwort_verarbeiten(text, gesendet, zustand):
         meldung(f"🎬 Ich baue ein Reel zu S.{wunsch[1]}. Das dauert etwa zehn Minuten.")
         return
     try:
-        if menue_befehl(text, zustand):
+        with app.stumm():  # Auskünfte bleiben in Telegram, neue Vorschläge meldet die App trotzdem
+            erledigt = menue_befehl(text, zustand)
+        if erledigt:
             return
     except Exception as fehler:  # eine Auskunft darf den Lauf nie abbrechen
         print(f"Menü: {grund_text(fehler)}")
-        meldung(f"Das hat gerade nicht geklappt: {grund_text(fehler)}\nBitte später noch einmal tippen.", zustand)
+        meldung(f"Das hat gerade nicht geklappt: {grund_text(fehler)}\nBitte später noch einmal tippen.", zustand, leise=True)
         return
     if auskunft := scout_befehl(text, zustand):
-        meldung(auskunft)
+        meldung(auskunft, leise=True)
         return
     plan = re.fullmatch(re.escape(PLANEN) + r"(Heute|Morgen) \d+ Uhr", aktion)
     if aktion in (LOESCHEN, ERLEDIGT):
@@ -1175,7 +1199,7 @@ def antwort_verarbeiten(text, gesendet, zustand):
     elif plan or aktion in (POSTEN, NUR_BEITRAG, ABLEHNEN):
         kennung = next((k for k, p in zustand["offen"].items() if p["nr"] == nr), None)
         if not kennung:
-            meldung(f"Zu {nr} gibt es keinen offenen Vorschlag mehr.", zustand)
+            meldung(f"Zu {nr} gibt es keinen offenen Vorschlag mehr.", zustand, leise=True)
         elif aktion == ABLEHNEN:
             ablehnen(zustand["offen"][kennung], kennung, zustand)
         elif plan:
@@ -1184,9 +1208,164 @@ def antwort_verarbeiten(text, gesendet, zustand):
             zustand["offen"][kennung].pop("geplant", None)
             freigeben(zustand["offen"][kennung], kennung, zustand, aktion == POSTEN)
     elif zustand["offen"] or zustand["loeschen"]:  # jede andere Nachricht holt weggedrückte Tasten zurück
-        meldung("Hier sind die Tasten wieder. 👇", zustand)
+        meldung("Hier sind die Tasten wieder. 👇", zustand, leise=True)
     else:
-        meldung("Das habe ich nicht verstanden. Tippe auf eine der Tasten, unter ❓ Hilfe steht alles, was ich kann. 👇", zustand)
+        meldung("Das habe ich nicht verstanden. Tippe auf eine der Tasten, unter ❓ Hilfe steht alles, was ich kann. 👇", zustand, leise=True)
+
+
+# ---------- AFK App ----------
+BESTAND = {"sofort": []}
+
+
+def app_whatsapp(nr, name, bild, link, geprueft):
+    if app.aktiv():
+        alte = [w for w in app.privat()["whatsapp"] if w["nr"] != nr]
+        app.privat()["whatsapp"] = [{"nr": nr, "name": name, "bild": bild, "link": link, "geprueft": geprueft}, *alte][:10]
+
+
+def app_zeigen(zustand):
+    """Legt alles ab, was die App anzeigt. Ein Fehler darin darf das Posten nie stören."""
+    if not app.aktiv():
+        return
+    try:
+        import scout
+        sofort = BESTAND["sofort"]
+        bilder = {v["internalNumber"]: v["images"][0]["card"] for v in sofort}
+
+        def grund(nr, stand_):
+            return {"nr": nr, "name": (stand_.get("Bezeichnung") or nr).split(" | ")[0], "preis": stand_.get("Preis", ""), "foto": bilder.get(nr, "")}
+
+        offen = []
+        for kennung, p in zustand["offen"].items():
+            text, _, rest = p["cap"].partition("\n\n")
+            offen.append(grund(p["nr"], p.get("stand") or {}) | {
+                "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant")})
+        online = [grund(p["nr"], p.get("stand") or {}) | {"id": m, "link": p.get("link", ""), "datum": p.get("datum", ""),
+                                                           "facebook": bool(p.get("facebook"))}
+                  for m, p in zustand["gepostet"].items() if m not in zustand["loeschen"]]
+        s = scout.vorbereiten(zustand)
+        app.veroeffentlichen({
+            "repo": env("GITHUB_REPOSITORY"), "zweig": env("GITHUB_REF_NAME"),
+            "verbunden": bool(zustand.get("instagram_ok")), "loeschbar": facebook_login(),
+            "offen": offen, "online": online,
+            "alte": [{"id": m, "nr": p["nr"], "link": p.get("link", "")} for m, p in zustand["loeschen"].items()],
+            "plan": [{"tag": t.date().isoformat(), "stunde": z, "reel": r, "neu": not p, "nr": v["internalNumber"],
+                      "name": daten(v)["name"], "foto": v["images"][0]["card"]} for t, z, r, v, p in plan_eintraege(sofort, zustand)],
+            "fahrzeuge": [{"nr": v["internalNumber"], "name": daten(v)["name"], "preis": eur(v["price"]), "foto": v["images"][0]["card"]}
+                          for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)],
+            "konten": list(s["konten"]), "ideen": [scout.IDEEN[i][1] for i in s["ideen"][-3:]],
+            "skripte": [{"titel": i[1], "hook": i[2], "wer": scout.DREHBUECHER[i[1]][0], "szenen": scout.DREHBUECHER[i[1]][1],
+                         "text": scout.DREHBUECHER[i[1]][2]} for i in scout.IDEEN if i[1] in scout.DREHBUECHER]})
+    except Exception as fehler:
+        print(f"App: Stand nicht gebaut ({type(fehler).__name__})")
+
+
+def app_auftrag(a, zustand):
+    """Führt einen Auftrag aus der App aus. Meldet einen Text zurück oder None, wenn schon eine Meldung kam."""
+    art, kennung, nr = a.get("art"), str(a.get("ziel") or ""), str(a.get("nr") or "")
+    if art in ("posten", "planen", "ablehnen", "text", "raus"):
+        post = zustand["offen"].get(kennung)
+        if not post:
+            raise RuntimeError("Diesen Vorschlag gibt es nicht mehr. Vielleicht hat ihn schon jemand erledigt.")
+        if art == "posten":
+            post.pop("geplant", None)
+            freigeben(post, kennung, zustand, a.get("story") is not False)
+            if kennung in zustand["offen"]:
+                raise RuntimeError("Der Beitrag ist noch nicht online.")
+        elif art == "ablehnen":
+            ablehnen(post, kennung, zustand)
+        elif art == "raus":
+            post.pop("geplant", None)
+            meldung(f"{post['nr']} ist aus dem Plan genommen und wartet wieder auf Freigabe.", zustand)
+        elif art == "planen":
+            ziel = datetime.fromisoformat(f"{a.get('tag')}T{int(a.get('stunde')):02d}:00").replace(tzinfo=ZoneInfo("Europe/Berlin"))
+            if not jetzt() < ziel < jetzt() + timedelta(days=15) or not 9 <= ziel.hour <= 20:
+                raise RuntimeError("Dieser Zeitpunkt geht nicht. Möglich ist 9 bis 20 Uhr in den nächsten 14 Tagen.")
+            post["geplant"] = ziel.isoformat()
+            meldung(f"{post['nr']} geht am {ziel:%d.%m. um %H Uhr} online. ⏰", zustand)
+        else:  # nur der Werbetext oben. Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben unverändert.
+            text = "\n".join(z.strip() for z in str(a.get("text") or "").splitlines() if z.strip())
+            if not text:
+                raise RuntimeError("Der Text ist leer.")
+            neu = {f: text + "\n\n" + post[f].partition("\n\n")[2] for f in ("cap", "fb_text")}
+            if len(neu["cap"]) > 2200:
+                raise RuntimeError("Der Text ist zu lang für Instagram.")
+            post.update(neu)
+            return "Der Text ist übernommen."
+    elif art == "fahrzeug":
+        if not re.fullmatch(r"S\.\d{4,6}", nr):
+            raise RuntimeError("Diese Fahrzeugnummer kenne ich nicht.")
+        if not a.get("reel"):
+            beitrag_auf_wunsch(nr, zustand)
+        elif any(p["nr"] == nr and not p.get("video") and p.get("geplant") for p in zustand["offen"].values()):
+            raise RuntimeError(f"Zu {nr} ist schon ein Beitrag geplant. Nimm ihn zuerst aus dem Plan.")
+        else:
+            zustand["reelwunsch"] = nr
+            reelwunsch(zustand)
+    elif art in ("loeschen", "abhaken"):
+        alt = kennung in zustand["loeschen"]
+        post = zustand["loeschen"].get(kennung) or (art == "loeschen" and zustand["gepostet"].get(kennung))
+        if not post:
+            raise RuntimeError("Diesen Beitrag gibt es nicht mehr.")
+        if art == "loeschen" and not facebook_login():
+            raise RuntimeError("Löschen geht nur direkt in Instagram.")
+        nr = post["nr"]
+        if not alt:
+            zustand["loeschen"][kennung] = {"nr": nr, "link": post.get("link", ""), "facebook": post.get("facebook")}
+        aufraeumen(nr, zustand, art == "loeschen", kennung)
+        if kennung in zustand["loeschen"]:
+            raise RuntimeError("Der Beitrag ist noch online.")
+        if not alt and nr not in zustand["abgelehnt"]:  # sonst schlägt der Bot ihn gleich wieder als neu vor
+            zustand["abgelehnt"].append(nr)
+    elif art == "bericht":
+        scout_befehl("Scout", zustand)
+        scout_lauf(zustand)
+    elif art == "konto":
+        name = str(a.get("name") or "").strip().lstrip("@")
+        text = scout_befehl(f"Konto {'weg ' if a.get('weg') else ''}@{name}", zustand)
+        if not text:
+            raise RuntimeError("Das ist kein gültiger Instagram-Name.")
+        return text
+    elif art == "gedreht":
+        titel, liste = str(a.get("titel"))[:80], app.privat()["gedreht"]
+        if a.get("an") and titel not in liste:
+            liste.append(titel)
+        elif not a.get("an") and titel in liste:
+            liste.remove(titel)
+        return "Gemerkt."
+    elif art == "geraet":
+        if not app.geraet_merken(str(a.get("geraet"))[:40], str(a.get("wer") or "")[:30], a.get("abo")):
+            raise RuntimeError("Dieses Handy konnte ich nicht für Mitteilungen anmelden.")
+        app.push("AFK App", "Mitteilungen sind eingeschaltet.", nur=str(a.get("geraet"))[:40])
+        return "Mitteilungen sind eingeschaltet."
+    elif art == "geraet_weg":
+        app.privat()["geraete"] = [g for g in app.privat()["geraete"] if g["id"] != a.get("geraet")]
+        return "Das Handy bekommt keine Mitteilungen mehr."
+    else:
+        raise RuntimeError("Diesen Auftrag kenne ich nicht.")
+
+
+def app_antworten(zustand):
+    """Arbeitet Aufträge aus der App ab und meldet zurück, ob welche dabei waren."""
+    geantwortet = False
+    for nummer, a in app.auftraege(zustand.get("app_zuletzt", 0)):
+        zustand["app_zuletzt"] = nummer
+        if not a:
+            speichern(zustand)
+            app.loeschen(nummer)
+            continue
+        geantwortet = True
+        app.beginnen(a)
+        speichern(zustand)  # zuerst merken, damit nichts doppelt ausgeführt wird
+        app.loeschen(nummer)
+        try:
+            app.beenden(app_auftrag(a, zustand) or "")
+        except Exception as fehler:
+            texte = (app._s["auftrag"] or {}).get("texte") or []
+            app.beenden("\n".join([*texte, grund_text(fehler)]) if isinstance(fehler, RuntimeError)
+                        else f"Das hat nicht geklappt ({type(fehler).__name__}).", ok=False)
+        speichern(zustand)
+    return geantwortet
 
 
 def antworten(zustand, warten=0):
@@ -1222,7 +1401,9 @@ def auf_antwort_warten(zustand, wach):
         bald = rest is not None and rest <= VORLAUF
         if time.time() >= ende and not bald:
             break
-        if antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50):
+        pause = 8 if app.aktiv() else 50  # die App soll nicht fast eine Minute warten müssen
+        da = antworten(zustand, warten=max(1, min(pause, int(rest) + 1)) if bald else pause)
+        if app_antworten(zustand) or da:
             ende = max(ende, min(time.time() + WARTEN, spaetestens))
         if reelwunsch(zustand):
             ende = time.time() + WARTEN
@@ -1236,13 +1417,19 @@ def main():
     zustand.setdefault("abgelehnt", [])
     for feld in ("offen", "gepostet", "loeschen", "zurueckgestellt", "facebook_offen"):
         zustand.setdefault(feld, {})
+    fach = zustand.get("app_fach")
+    app.start(github, zustand)
+    if zustand.get("app_fach") != fach:  # neuer Briefkasten, sofort merken
+        speichern(zustand)
     instagram_pruefen(zustand)
     alle = alle_fahrzeuge()
-    sofort = [v for v in alle if verfuegbar(v)]
+    sofort = BESTAND["sofort"] = [v for v in alle if verfuegbar(v)]
     aktuell = {v["internalNumber"]: v for v in sofort}
     facebook_nachholen(zustand, aktuell)
     menue_vorstellen(zustand)
+    app_zeigen(zustand)
     da = antworten(zustand)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
+    da = app_antworten(zustand) or da
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch.startswith("REEL "):
         zustand["reelwunsch"] = wunsch.removeprefix("REEL ").strip()
