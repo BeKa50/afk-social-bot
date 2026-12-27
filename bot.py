@@ -67,7 +67,16 @@ def tg(methode, files=None, **daten):
             return []
         return {}
     url = f"https://api.telegram.org/bot{env('TELEGRAM_TOKEN')}/{methode}"
-    return antwort(requests.post(url, data=daten, files=files, timeout=90), "Telegram")["result"]
+    try:
+        return antwort(requests.post(url, data=daten, files=files, timeout=90), "Telegram")["result"]
+    except requests.RequestException as fehler:  # kurze Netzstörung darf den Lauf und die App nicht abbrechen
+        if methode != "getUpdates" and not app.aktiv():
+            raise
+        print(f"Telegram nicht erreichbar ({type(fehler).__name__}): {methode}")
+        if methode == "getUpdates":
+            time.sleep(min(daten.get("timeout") or 0, 5))
+            return []
+        return {}
 
 
 def jetzt():
