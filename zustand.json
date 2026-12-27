@@ -182,5 +182,229 @@
  },
  "menue": 1,
  "app_fach": 1,
- "app_zuletzt": 8121297644
+ "app_zuletzt": 8121297644,
+ "analyst": {
+  "andere": {
+   "sixt": 0,
+   "ikeadeutschland": 0,
+   "edeka": 0,
+   "bvg_weilwirdichlieben": 0,
+   "lidlde": 0,
+   "dm_deutschland": 0,
+   "hornbach_de": 0,
+   "obi_de": 0
+  },
+  "werte": {
+   "autolandalthoff": {
+    "tag": "2026-12-27",
+    "m": {}
+   },
+   "autohaus_bleuel": {
+    "tag": "2026-12-27",
+    "m": {
+     "frage": [
+      3,
+      -0.22
+     ],
+     "humor": [
+      1,
+      -0.03
+     ],
+     "zahl": [
+      1,
+      -0.03
+     ],
+     "farbe": [
+      1,
+      -0.03
+     ],
+     "preis": [
+      1,
+      -0.35
+     ],
+     "innen": [
+      1,
+      2.32
+     ],
+     "optik": [
+      1,
+      -0.19
+     ],
+     "pov": [
+      1,
+      1.72
+     ],
+     "alltag": [
+      1,
+      1.72
+     ]
+    }
+   },
+   "autohaus_arnold.korbach": {
+    "tag": "2026-12-27",
+    "m": {}
+   },
+   "autohauskuehl": {
+    "tag": "2026-12-27",
+    "m": {
+     "preis": [
+      2,
+      -3.19
+     ],
+     "frage": [
+      1,
+      -0.14
+     ],
+     "alltag": [
+      2,
+      -2.46
+     ],
+     "optik": [
+      1,
+      -2.32
+     ]
+    }
+   },
+   "autohauspirna": {
+    "tag": "2026-12-27",
+    "m": {}
+   },
+   "sixt": {
+    "tag": "2026-12-27",
+    "m": {
+     "frage": [
+      9,
+      0.22
+     ],
+     "humor": [
+      3,
+      -2.31
+     ]
+    }
+   },
+   "ikeadeutschland": {
+    "tag": "2026-12-27",
+    "m": {
+     "preis": [
+      1,
+      0.0
+     ],
+     "optik": [
+      1,
+      -0.84
+     ],
+     "farbe": [
+      5,
+      0.17
+     ],
+     "zahl": [
+      1,
+      0.13
+     ],
+     "frage": [
+      6,
+      3.43
+     ],
+     "innen": [
+      1,
+      -0.09
+     ]
+    }
+   },
+   "edeka": {
+    "tag": "2026-12-27",
+    "m": {
+     "frage": [
+      8,
+      1.62
+     ],
+     "pov": [
+      1,
+      -0.39
+     ],
+     "humor": [
+      1,
+      2.32
+     ],
+     "preis": [
+      2,
+      0.56
+     ],
+     "optik": [
+      1,
+      0.67
+     ],
+     "alltag": [
+      1,
+      0.0
+     ]
+    }
+   }
+  },
+  "eigene": {},
+  "ideen": [
+   {
+    "konto": "autohaus_bleuel",
+    "faktor": 5,
+    "titel": "Passenger-Princess-Ausbildung für den Macker: So wird er endlich erzo…",
+    "link": "https://www.instagram.com/reel/Df9oomYuyva/",
+    "tag": "2026-11-20",
+    "neu": true
+   },
+   {
+    "konto": "ikeadeutschland",
+    "faktor": 5,
+    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
+    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
+    "tag": "2026-12-07",
+    "neu": true
+   },
+   {
+    "konto": "sixt",
+    "faktor": 5,
+    "titel": "…we got you covered! 🔥 porsche",
+    "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
+    "tag": "2026-12-01",
+    "neu": true
+   },
+   {
+    "konto": "edeka",
+    "faktor": 5,
+    "titel": "Wer möchte derceddo​ Squishy-Bestie sein? 👉👈🥹",
+    "link": "https://www.instagram.com/reel/DhBafvgAN6J/",
+    "tag": "2026-12-16",
+    "neu": false
+   }
+  ],
+  "gewichte": {
+   "farbe": 1.01,
+   "zahl": 1.01,
+   "innen": 1.17,
+   "pov": 1.1,
+   "frage": 1.1,
+   "chat": 1.0,
+   "woche": 0.96,
+   "preis": 0.86,
+   "seite": 0.86
+  },
+  "muster": {
+   "frage": [
+    27,
+    1.13
+   ],
+   "humor": [
+    5,
+    1.0
+   ],
+   "farbe": [
+    6,
+    1.02
+   ],
+   "preis": [
+    6,
+    0.71
+   ]
+  },
+  "tag": "2026-12-27"
+ }
 }
