@@ -150,10 +150,10 @@
  "facebook_offen": {},
  "scout": {
   "konten": {
-   "autolandalthoff": 1,
+   "autolandalthoff": 2,
    "autohaus_bleuel": 0,
-   "autohaus_arnold.korbach": 1,
-   "autohauskuehl": 1,
+   "autohaus_arnold.korbach": 2,
+   "autohauskuehl": 2,
    "autohauspirna": 0
   },
   "geprueft": [
@@ -162,7 +162,9 @@
   "gesehen": [
    "18120588284277929",
    "18139360612798358",
-   "18505426729111995"
+   "18505426729111995",
+   "18123512359985047",
+   "18152087437492118"
   ],
   "ideen": [
    0,
@@ -170,11 +172,13 @@
    2,
    3,
    4,
-   5
+   5,
+   7,
+   6,
+   8
   ],
   "zuletzt": "2026-12-27",
-  "follower": 258,
-  "sofort": true
+  "follower": 258
  },
  "menue": 1,
  "app_fach": 1,
