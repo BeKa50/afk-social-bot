@@ -95,7 +95,26 @@ def tastatur(zeilen):
 
 def meldung(text, zustand=None, knoepfe=None):
     extra = {"reply_markup": tastatur(knoepfe) if knoepfe else tasten(zustand)} if knoepfe or zustand else {}
-    tg("sendMessage", chat_id=env("TELEGRAM_CHAT_ID"), text=text[:4096], **extra)
+    return tg("sendMessage", chat_id=env("TELEGRAM_CHAT_ID"), text=text[:4096], **extra)
+
+
+def merken(liste, nachricht):
+    """Merkt eine Telegram-Nachricht zu einem Vorschlag, damit sie nach der Entscheidung verschwinden kann."""
+    if nachricht and nachricht.get("message_id"):
+        liste.append([nachricht["message_id"], nachricht.get("date") or int(time.time())])
+
+
+def chat_aufraeumen(post, auch_whatsapp=False):
+    """Löscht die Nachrichten zu einem Vorschlag. Nur aufrufen, wenn er freigegeben oder abgelehnt ist, und erst nach
+    der Bestätigung: Mit der letzten Nachricht, die Tasten trägt, verschwinden sonst auch die Tasten.
+    Telegram erlaubt das Löschen nur 48 Stunden lang."""
+    alle = post.pop("nachrichten", []) + (post.pop("whatsapp", []) if auch_whatsapp else [])
+    for nummer, gesendet in alle:
+        if time.time() - gesendet < 47.5 * 3600:
+            try:
+                tg("deleteMessage", chat_id=env("TELEGRAM_CHAT_ID"), message_id=nummer)
+            except (RuntimeError, requests.RequestException):
+                pass  # schon von Hand gelöscht
 
 
 def git(*args):
@@ -659,37 +678,42 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
         raise Unvollstaendig(f"{nr}: Text zu lang.")
     dateien = bilder_erzeugen(v, runde)
     video = reel_bauen(v, runde) if als_reel else None
+    # Unbeantwortete ältere Fassungen verschwinden erst zusammen mit dieser hier
+    vorige = [p for p in zustand["offen"].values() if p["nr"] == nr]
+    nachrichten = [n for p in vorige for f in ("nachrichten", "whatsapp") for n in p.get(f, [])]
+    whatsapp = []
     if hinweis:
-        meldung(hinweis)
+        merken(nachrichten, meldung(hinweis))
     if video:
         with open(video[0], "rb") as f:
-            tg("sendVideo", chat_id=env("TELEGRAM_CHAT_ID"), files={"video": f}, width=1080, height=1920,
-               supports_streaming="true", caption=f"🎬 Reel für {nr}, bitte einmal mit Ton ansehen.")
+            merken(nachrichten, tg("sendVideo", chat_id=env("TELEGRAM_CHAT_ID"), files={"video": f}, width=1080, height=1920,
+               supports_streaming="true", caption=f"🎬 Reel für {nr}, bitte einmal mit Ton ansehen."))
     for datei in [] if video else dateien[:-1]:
         with open(datei, "rb") as f:
-            tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f})
-    meldung(cap)
-    meldung("Für deinen WhatsApp-Kanal und Status, Bild und Link:" + ("" if geprueft else
-            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen."))
+            merken(nachrichten, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}))
+    merken(nachrichten, meldung(cap))
+    merken(whatsapp, meldung("Für deinen WhatsApp-Kanal und Status, Bild und Link:" + ("" if geprueft else
+            "\n⚠️ Das Fahrzeug steht noch nicht im Seitenverzeichnis der Webseite. Bitte den Link vorher kurz antippen.")))
     with open(dateien[-1], "rb") as f:
-        tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link)
+        merken(whatsapp, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=link))
     # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
     zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link),
                                 "bilder": dateien[:-1],
                                 "status": dateien[-1], "stand": stand(v), "fotos": len(v["images"]),
-                                "runde": runde, "wiederholung": wiederholung}
+                                "runde": runde, "wiederholung": wiederholung,
+                                "nachrichten": nachrichten, "whatsapp": whatsapp}
     if video:
         zustand["offen"][kennung]["video"] = video[1]
     if video and termin:
         zustand["offen"][kennung]["geplant"] = termin
-        meldung(f"Das ist die neue Fassung zu {nr}. Sie ersetzt die alte und geht wie von dir freigegeben am "
+        merken(nachrichten, meldung(f"Das ist die neue Fassung zu {nr}. Sie ersetzt die alte und geht wie von dir freigegeben am "
                 f"{datetime.fromisoformat(termin):%d.%m. um %H Uhr} online. ⏰\nDu musst nichts mehr tun. "
-                "Gefällt sie dir nicht, tippe auf Ablehnen.", zustand)
+                "Gefällt sie dir nicht, tippe auf Ablehnen.", zustand))
         return
-    meldung(f"{'Reel zu' if video else 'Fahrzeug'} {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
-            "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand)
+    merken(nachrichten, meldung(f"{'Reel zu' if video else 'Fahrzeug'} {nr} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.\n(In den nächsten {WARTEN // 60} Minuten "
+            "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand))
 
 
 def loeschen_anbieten(zustand, media_id, post, text):
@@ -877,8 +901,10 @@ def planen(post, aktion, gesendet, zustand):
         ziel += timedelta(days=1)
     post["geplant"] = ziel.isoformat()
     if ziel > jetzt():
-        meldung(f"{post['nr']} geht {'heute' if ziel.date() == jetzt().date() else 'morgen'} um {stunde} Uhr online. ⏰\n"
+        bestaetigt = meldung(f"{post['nr']} geht {'heute' if ziel.date() == jetzt().date() else 'morgen'} um {stunde} Uhr online. ⏰\n"
                 "Bis dahin kannst du ihn noch sofort posten oder ablehnen.", zustand)
+        chat_aufraeumen(post)
+        merken(post.setdefault("nachrichten", []), bestaetigt)  # verschwindet, sobald der Beitrag online ist
 
 
 def naechste_postzeit(zustand):
@@ -949,6 +975,7 @@ def freigeben(post, kennung, zustand, mit_story):
                 zustand["facebook_offen"][media_id] = {f: post.get(f) for f in ("nr", "cap", "fb_text", "bilder", "video")}
                 story += "\nIch versuche es beim nächsten Lauf noch einmal."
     meldung(f"{nr} ist auf Instagram online. ✅{story}\n{link}".strip(), zustand)
+    chat_aufraeumen(post)
     for alt_id, p in alte.items():
         loeschen_anbieten(zustand, alt_id, p, f"Der alte Beitrag zu {nr} ist noch online.")
 
@@ -968,6 +995,7 @@ def ablehnen(post, kennung, zustand):
     if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
         zustand["abgelehnt"].append(nr)
     meldung(f"{nr} abgelehnt.", zustand)
+    chat_aufraeumen(post, auch_whatsapp=True)
 
 
 def aufraeumen(nr, zustand, loeschen):
@@ -1175,6 +1203,9 @@ def antworten(zustand, warten=0):
                 pass
         m = u.get("message") or {}
         if str(m.get("from", {}).get("id")) == env("TELEGRAM_CHAT_ID") and m.get("text"):
+            for p in zustand["offen"].values():  # die getippte Taste verschwindet mit dem Vorschlag
+                if m["text"].strip().endswith(f" · {p['nr']}"):
+                    merken(p.setdefault("nachrichten", []), m)
             antwort_verarbeiten(m["text"].strip(), m.get("date") or time.time(), zustand)
             geantwortet = True
         speichern(zustand)
