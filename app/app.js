@@ -149,13 +149,13 @@ const V = {
       + mitteilung + frei.map(lauf).join('')
       + (stand.alte.length ? `<h2>Noch online</h2><p class="sub">Verkauft, reserviert oder durch einen neuen Beitrag ersetzt.</p><ul class="list">${stand.alte.map(a => `<li style="flex-wrap:wrap"><div>${esc(a.nr)}<br><a href="${url(a.link)}" target="_blank" rel="noopener">Beitrag ansehen</a></div>${laeuft(a.id) ? '<span class="kind">Läuft</span>' : `${stand.loeschbar ? `<button class="weg" data-do="frage" data-art="loeschen" data-i="${esc(a.id)}">Löschen</button>` : ''}<button class="alt" data-do="abhaken" data-i="${esc(a.id)}">Erledigt</button>`}</li>`).join('')}</ul>` : '')
       + (offen.map(vorschlag).join('') || '<div class="empty"><p>Der nächste Vorschlag kommt von allein. Du kannst auch selbst ein Fahrzeug auswählen.</p></div>')
-      + `<h2>Dem Bot etwas sagen</h2><div class="ask">${[['autos', 'Fahrzeug posten', 'Als Beitrag oder Reel'], ['whatsapp', 'WhatsApp', 'Bild und Link teilen'], ['bericht', 'Bericht holen', 'Branche und eigene Zahlen'], ['skripte', 'Drehbücher', stand.skripte.length + ' Ideen zum Drehen']].map(([d, t, u]) => `<button data-do="${d}">${t}<small>${u}</small></button>`).join('')}</div>`
+      + `<h2>Dem Bot etwas sagen</h2><div class="ask">${[['autos', 'Fahrzeug posten', 'Als Beitrag oder Reel'], ['duell', 'Duell vorschlagen', 'Mehrere Autos im Vergleich'], ['whatsapp', 'WhatsApp', 'Bild und Link teilen'], ['bericht', 'Bericht holen', 'Branche und eigene Zahlen'], ['skripte', 'Drehbücher', stand.skripte.length + ' Ideen zum Drehen']].map(([d, t, u]) => `<button data-do="${d}">${t}<small>${u}</small></button>`).join('')}</div>`
       + (stand.privat.meldungen.length ? `<h2>Zuletzt passiert</h2><ul class="list">${stand.privat.meldungen.slice(0, 6).map(m => `<li><div><span class="sub">${uhr(m.zeit)}${m.wer ? ', ' + esc(m.wer) : ''}</span><br><span style="white-space:pre-line">${esc(m.text)}</span></div></li>`).join('')}</ul>` : '')
   },
   plan() {
     const fest = stand.offen.filter(p => p.geplant).sort((a, b) => a.geplant < b.geplant ? -1 : 1)
     return `<h1>Was als Nächstes online geht</h1><ul class="list" style="margin-top:18px">${fest.map(p => `<li style="flex-wrap:wrap"><span class="when">${esc(tag(p.geplant.slice(0, 10)))}<small>${esc(p.geplant.slice(11, 13))} Uhr</small></span>${foto(p.foto)}<div>${esc(p.name)}<br><span class="kind">${p.video ? 'Reel' : 'Beitrag'}</span></div>${laeuft(p.id) ? '<span class="kind">Läuft</span>' : `<div class="row" style="flex:1 0 100%"><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Verschieben</button><button class="alt" data-do="raus" data-i="${esc(p.id)}">Aus dem Plan</button></div>`}</li>`).join('') || '<li>Noch nichts freigegeben.</li>'}</ul>
-<h2>Kommt voraussichtlich als Vorschlag</h2><p class="sub">Neuzugänge rutschen nach vorn. Ohne deine Freigabe geht nichts online.</p><ul class="list" style="margin-top:10px">${stand.plan.map(p => `<li><span class="when">${esc(tag(p.tag))}<small>${+p.stunde} Uhr</small></span>${foto(p.foto)}<div>${esc(p.name)}<br><span class="kind">${p.reel ? 'Reel' : 'Beitrag'}${p.neu ? '' : ', Wiederholung'}</span></div></li>`).join('') || '<li>Gerade ist nichts dran.</li>'}</ul>
+<h2>Kommt voraussichtlich als Vorschlag</h2><p class="sub">Neuzugänge rutschen nach vorn. Ohne deine Freigabe geht nichts online.</p><ul class="list" style="margin-top:10px">${stand.plan.map(p => `<li><span class="when">${esc(tag(p.tag))}<small>${+p.stunde} Uhr</small></span>${foto(p.foto)}<div>${esc(p.name)}<br><span class="kind">${p.reel ? 'Reel' : p.vergleich ? 'Vergleich' : 'Beitrag'}${p.neu ? '' : ', Wiederholung'}</span></div></li>`).join('') || '<li>Gerade ist nichts dran.</li>'}</ul>
 <h2>Schon online</h2><ul class="list">${[...stand.online].reverse().map(p => `<li style="flex-wrap:wrap">${foto(p.foto)}<div>${esc(p.name)}<br><a href="${url(p.link)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>${fbLink(p.facebook)}</div>${laeuft(p.id) ? '<span class="kind">Läuft</span>' : stand.loeschbar ? `<button class="weg" data-do="frage" data-art="loeschen" data-i="${esc(p.id)}">Löschen</button>` : ''}</li>`).join('') || '<li>Gerade nichts.</li>'}</ul>`
   },
   reels() {
@@ -246,6 +246,7 @@ async function zugangSetzen(t) {
 const einladung = () => `${location.origin}${location.pathname}#zugang=${zugang}`
 
 const F = {
+  duell() { if (!warten.some(w => w.ziel === 'vergleich')) auftrag('vergleich', 'Duell wird gebaut', { ziel: 'vergleich' }) },
   zu() { blatt() }, zeit(d) { blatt('zeit', d.i) }, frage(d) { blatt('frage', [d.art, d.i]) }, autos() { blatt('autos') }, whatsapp() { blatt('whatsapp') }, handy() { blatt('handy') },
   planen(d) {
     const t = d.tag || $('#wtag').value, z = +(d.std || $('#wstd').value)
