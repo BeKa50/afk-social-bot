@@ -126,12 +126,12 @@ def spruch(k, runde):
 
 
 def teams(autos, runde=0):
-    """[(Name, Farbwert)] für ein Duell: nach Lack, wenn er sich unterscheidet, sonst nach Modell."""
+    """[(Name, Farbwert)] für ein Duell: immer nach Lack. Nur bei gleicher oder unbekannter Farbe nach Modell."""
     toene, modelle = [ton(v) for v in autos], [v["modelName"] for v in autos]
     farben = [t[1] if t else None for t in toene]
     if None in farben or len(set(farben)) < 2:
         farben = ["#111", "#4a5058"]
-    if len(set(modelle)) == 2 and (runde % 2 or None in toene or toene[0] == toene[1]):
+    if len(set(modelle)) == 2 and (None in toene or toene[0] == toene[1]):
         return list(zip(modelle, farben))
     if None in toene or toene[0] == toene[1]:
         return [("A", farben[0]), ("B", farben[1])]

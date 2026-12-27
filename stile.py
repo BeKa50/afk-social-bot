@@ -30,7 +30,7 @@ STILE = {
         ("Wochenende.|Was muss mit?", "🏕️ Wochenende: Was muss bei dir unbedingt mit? {a}."),
         ("Wie viele Kisten|gehen da rein?", "📦 Schätz mal, wie viele Kisten hier reinpassen. {a}.")]),
     "chat": ("Chat", [
-        ("Wir brauchen kein größeres Auto.|Kinderwagen. Hund. Wocheneinkauf.|Ok. Wann ist Probefahrt?", "💬 Manche Diskussionen sind schnell vorbei: {a}."),
+        ("Wir brauchen kein größeres Auto.|Kinderwagen. Hund. Wocheneinkauf.|Okay. Wann fahren wir Probe?", "💬 Manche Diskussionen sind schnell vorbei: {a}."),
         ("Ich will nur mal schauen.|Klar. Nur schauen.|Ich hab ihn reserviert.", "💬 Nur mal schauen, hat er gesagt: {a}."),
         ("Bin gleich da.|Das sagst du seit einer Stunde.|Ich fahr noch eine Runde.", "💬 Kurz weg, länger gefahren: {a}.")]),
     "woche": ("Woche", [
@@ -80,6 +80,7 @@ def fotos_ordnen(v, laden):
         weiss = [i for i, f in enumerate(fotos) if float(f[20:110, 700:1160].mean()) > 253]
         import reel
         erkannt = {str(k): [int(i) for i in w] for k, w in reel.ansichten(fotos).items() if len(w)}
+        kamera = reel.kamerafoto(fotos)
     except Exception as fehler:
         print(f"Stile: Fotos nicht erkannt ({type(fehler).__name__})")
         return {"front34": 0}, weiss
@@ -88,6 +89,8 @@ def fotos_ordnen(v, laden):
     ergebnis["front34"] = min(erkannt.get("front34") or [0])
     if len(erkannt.get("front34") or []) > 1:
         ergebnis["front34b"] = max(erkannt["front34"][:2])
+    if kamera is not None:
+        ergebnis["kamera"] = kamera
     # Der Blick durch die Fahrertür liegt in vollständigen Inseraten immer drei Plätze vor dem Kofferraum
     if ergebnis.get("kofferraum") == 25 and ergebnis.get("lenkrad") == 9:
         ergebnis["sitze"] = 22

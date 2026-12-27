@@ -573,6 +573,7 @@ def reel_bauen(v, zustand, runde=0, ohne=()):
     """Fertiges Reel als (Datei, Adresse, Stil) oder None, wenn es für dieses Fahrzeug nicht geht. Klappt ein Stil nicht, kommt der nächste."""
     nr, grund = v["internalNumber"], "kein passender Stil"
     try:
+        import klang
         import reelstile  # erst hier, damit ein Fehler im Videoteil nie die normalen Beiträge stört
         d = daten(v)
         fotos, weiss = stile.fotos_ordnen(v, foto_laden)
@@ -580,11 +581,12 @@ def reel_bauen(v, zustand, runde=0, ohne=()):
         for stil in dict.fromkeys(wahl[:2] + [s for s in wahl if s == "studio"]):  # Studio braucht keinen Browser und bleibt als Reserve
             try:
                 datei = reel_datei(nr)
+                musik = klang.waehlen(stil, zustand)
                 if stil == "studio":
                     import reel
-                    reel.reel_erzeugen(v, d, ausstattung(d), datei, runde)
+                    reel.reel_erzeugen(v, d, ausstattung(d), datei, runde, musik)
                 else:
-                    reelstile.aufnehmen(getattr(reelstile, stil)(v, d, ausstattung(d), fotos, weiss, runde), datei, 1 + (stile.nummer(v) + runde) % 3)
+                    reelstile.aufnehmen(getattr(reelstile, stil)(v, d, ausstattung(d), fotos, weiss, runde), datei, musik)
                 adresse = video_ablegen(datei)
                 zustand["reel_verlauf"] = (zustand.get("reel_verlauf", []) + [stil])[-8:]
                 return datei, adresse, stil
@@ -598,15 +600,16 @@ def reel_bauen(v, zustand, runde=0, ohne=()):
         meldung(f"🎬 Für {nr} konnte ich kein Reel bauen: {grund}\nHier kommt der normale Beitrag mit Bildern.")
 
 
-def duell_reel(k, runde=0):
+def duell_reel(k, zustand, runde=0):
     """Das Reel zu einem Duell als (Datei, Adresse, Stil) oder None."""
     nr = vergleich.name(k)
     try:
+        import klang
         import reelstile
         fotos, weiss = zip(*(stile.fotos_ordnen(v, foto_laden) for v in k["autos"]))
         datei = reel_datei(nr)
         reelstile.aufnehmen(reelstile.duell(k["autos"], [daten(v) for v in k["autos"]], fotos, weiss, vergleich.teams(k["autos"], runde), runde),
-                            datei, 1 + sum(map(stile.nummer, k["autos"])) % 3)
+                            datei, klang.waehlen("duell", zustand))
         return datei, video_ablegen(datei), "duell"
     except Exception as fehler:
         print(f"Duell-Reel {nr}: {fehler!r}")
@@ -629,7 +632,7 @@ def reelstil_wechseln(post, zustand):
     if post.get("nrn"):
         if len(post["nrn"]) != 2:
             raise RuntimeError("Ein Reel gibt es nur für Duelle mit zwei Autos.")
-        video = duell_reel(post["vergleich"] | {"autos": [aktuell[nr] for nr in post["nrn"]]}, post.get("runde", 0))
+        video = duell_reel(post["vergleich"] | {"autos": [aktuell[nr] for nr in post["nrn"]]}, zustand, post.get("runde", 0))
     elif not post.get("video"):
         raise RuntimeError("Das ist kein Reel.")
     else:
@@ -970,7 +973,7 @@ def vergleich_vorschlagen(sofort, zustand, als_reel=False):
 
 def vergleich_bauen(k, zustand, als_reel=False):
     autos, nr = k["autos"], vergleich.name(k)
-    video = duell_reel(k) if als_reel and len(autos) == 2 else None  # klappt es nicht, kommt das Duell mit Bildern
+    video = duell_reel(k, zustand) if als_reel and len(autos) == 2 else None  # klappt es nicht, kommt das Duell mit Bildern
     varianten, folge, status = vergleich_bilder(k)
     kurz, links = varianten[0]["text"], [fahrzeuglink(v)[0] for v in autos]
     cap, nachrichten, whatsapp = vergleichstext(autos, kurz), [], []

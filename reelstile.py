@@ -1,14 +1,14 @@
 """Reels in wechselnden Stilen: Preisraten, Kopf gegen Bauch, Drei Gründe und Duell. Das dunkle Studio macht reel.py.
 Jedes Reel ist eine Seite mit der Funktion zeige(sekunde). Der Bot nimmt sie Bild für Bild auf, im Browser läuft sie zur Probe ab.
-Alle Schnitte liegen auf der Musik, Zeiten sind deshalb in Schlägen angegeben (26 Schläge = 16,25 Sekunden).
+Alle Schnitte liegen auf der Musik, Zeiten sind deshalb in Schlägen angegeben (26 Schläge, je nach Titel rund 16 Sekunden).
 """
 import hashlib, html, re, shutil, subprocess
-from pathlib import Path
 from stile import CSS, PASSEND, _daten, de, h1, lack, logo, nummer
 
 SCHLAG, SCHLAEGE = .625, 26
 NAMEN = {"preisraten": "Preisraten", "kopf": "Kopf gegen Bauch", "gruende": "Drei Gründe", "duell": "Duell", "studio": "Studio"}
 TITELBILD = {"preisraten": 1500, "kopf": 3400, "gruende": 1700, "duell": 1900, "studio": 2300}   # Standbild für die Übersicht in Millisekunden
+AUSSEN = ("front34", "front", "seite", "heck34")
 e = html.escape
 
 
@@ -27,19 +27,22 @@ def auswaehlen(v, fotos, zustand, runde=0, ohne=()):
     return sorted(punkte, key=punkte.get, reverse=True)
 
 
-def aufnehmen(inhalt, datei, musik):
+def aufnehmen(inhalt, datei, musik):  # musik = Name aus klang.STUECKE
     """Nimmt die Seite Bild für Bild auf und macht mit der Musik ein Video daraus."""
     from playwright.sync_api import sync_playwright
     programm = shutil.which("ffmpeg")
     if not programm:
         import imageio_ffmpeg
         programm = imageio_ffmpeg.get_ffmpeg_exe()
-    bilder = int(SCHLAEGE * SCHLAG * 30)
+    import klang
+    schlag = klang.schlag(musik)
+    bilder = int(SCHLAEGE * schlag * 30)
+    ein, aus = klang.ffmpeg(musik, bilder / 30)
     befehl = [programm, "-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-r", "30", "-i", "-",
-              "-i", str(Path(__file__).parent / "reel" / f"musik-{musik}.m4a"), "-map", "0:v", "-map", "1:a",
+              *ein, "-map", "0:v", "-map", "1:a",
               "-vf", "scale=in_range=full:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709,format=yuv420p",
               "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:v", "libx264", "-preset", "fast", "-crf", "20",
-              "-maxrate", "14M", "-bufsize", "20M", "-g", "60", "-flags", "+cgop", "-c:a", "copy", "-movflags", "+faststart", str(datei)]
+              "-maxrate", "14M", "-bufsize", "20M", "-g", "60", "-flags", "+cgop", *aus, "-movflags", "+faststart", str(datei)]
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page(viewport={"width": 1080, "height": 1920})
@@ -50,7 +53,7 @@ def aufnehmen(inhalt, datei, musik):
         ff = subprocess.Popen(befehl, stdin=subprocess.PIPE)
         try:
             for n in range(bilder):
-                page.evaluate("t => zeige(t)", n / 30)
+                page.evaluate("t => zeige(t)", n / 30 * SCHLAG / schlag)  # Bildwechsel auf den Takt des Titels
                 ff.stdin.write(page.screenshot(type="jpeg", quality=93))
         finally:
             ff.stdin.close()
@@ -163,6 +166,21 @@ def schluss(v, d, fotos, weiss, von, aufruf, zahl_von=None):
             f'<p style="font-weight:700;margin-top:14px">Straubing · www.afkonline.de</p></div></div>')
 
 
+# Welches Foto zeigt die Ausstattung? Das erste vorhandene zählt.
+ZEIGT = {"Rückfahrkamera": ("kamera", "heck34"), "Apple CarPlay": ("carplay", "lenkrad"), "Anhängerkupplung": ("heck34",), "Einparkhilfe": ("heck34",),
+         "Flügeltüren": ("heck34",), "7 Sitze": ("sitze",), "Sitzheizung": ("sitze",), "adaptives LED-Licht": ("front", "front34"), "Bi-Xenon-Licht": ("front", "front34")}
+
+
+def ausstattung_zeigen(extras, fotos):
+    """(Foto, Ausstattung): am liebsten eine, die auf ihrem Foto wirklich zu sehen ist."""
+    for nur_bestes in (True, False):
+        for x in extras:
+            for k in ZEIGT.get(x, ("lenkrad",))[:1 if nur_bestes else None]:
+                if k in fotos:
+                    return k, x
+    return "lenkrad", extras[0] if extras else ""
+
+
 # ---------- Die Stile ----------
 def tipps(v):
     """Drei Preise zur Auswahl und die Stelle des richtigen. Falsche Preise enden wie echte auf 490 oder 990."""
@@ -183,8 +201,9 @@ def preisraten(v, d, extras, fotos, weiss, runde=0):
     szenen += aussen(v, vorn, weiss, 640, 810, 0, 4, "rechts")
     for von, bis, text, k, woher in fakt:
         szenen += titel(text, von, bis, "top:270px;font-size:150px") + aussen(v, fotos.get(k, vorn), weiss, 640, 810, von, bis, woher)
-    szenen += titel("Mit dabei:|" + (extras[0] if extras else d["sprit"]), 10, 12, "top:270px;font-size:120px")
-    szenen += innen(v, fotos.get("lenkrad", vorn), 640, 10, 12, "rechts")
+    k, dabei = ausstattung_zeigen(extras, fotos)
+    szenen += titel("Mit dabei:|" + (dabei or d["sprit"]), 10, 12, "top:270px;font-size:120px")
+    szenen += aussen(v, fotos[k], weiss, 640, 810, 10, 12, "rechts") if k in AUSSEN else innen(v, fotos.get(k, vorn), 640, 10, 12, "rechts")
     szenen += titel("A, B oder C?", 12, 17, "top:240px;font-size:130px")
     for i, p in enumerate(preise):
         szenen += (f'<div class="wahl" data-z="{12.5 + i * .5},17" data-a="pop" style="top:{420 + i * 176}px;transform-origin:0 50%">'
@@ -224,7 +243,7 @@ def kopf(v, d, extras, fotos, weiss, runde=0):
                        f'border-bottom-{"right" if bauch else "left"}-radius:10px">{e(text)}</div></div>')
         szenen += f'<div class="a" style="left:54px;right:54px;top:{230}px;display:flex;flex-direction:column;gap:20px">{blasen}</div>' + bilder[n]
     szenen += (f'<div class="szene" data-z="19,21" style="background:#111;color:#fff">{logo(True)}<div class="a" data-z="19,21" data-a="pop" style="left:54px;top:700px;transform-origin:0 100%">'
-               '<p class="wer" style="color:#aeb3b9">Kopf</p><div class="blase" style="background:#e6e7e9;color:#111;font-size:92px;max-width:900px;border-bottom-left-radius:10px">Ok. Wann ist Probefahrt?</div></div></div>')
+               '<p class="wer" style="color:#aeb3b9">Kopf</p><div class="blase" style="background:#e6e7e9;color:#111;font-size:92px;max-width:900px;border-bottom-left-radius:10px">Okay. Wann fahren wir Probe?</div></div></div>')
     return seite(logo() + szenen + leiste(v, d, 1450, 0, 19) + schluss(v, d, fotos, weiss, 21, "Hör auf|dein Bauchgefühl."))
 
 
@@ -235,9 +254,10 @@ def hand(v):
 
 def gruende(v, d, extras, fotos, weiss, runde=0):
     vorn, modell = fotos["front34"], v["modelName"]
-    punkte = [("carplay" if "carplay" in fotos else "lenkrad", extras[0] if extras else d["getriebe"], extras[1] if len(extras) > 1 else d["ps"]),
-              ("sitze" if "sitze" in fotos else "heck34", hand(v) or baujahr(d), f"Erst {d['km']}" if v.get("mileage", 0) < 40000 else d["km"]),
-              ("kofferraum" if re.search("OFFROAD|VAN|ESTATECAR", " ".join(v.get("categories") or [])) and "kofferraum" in fotos else "heck34",
+    k, dabei = ausstattung_zeigen(extras, fotos)
+    punkte = [(k, dabei or d["getriebe"], next((x for x in extras if x != dabei), d["ps"])),
+              ("sitze" if "sitze" in fotos and k != "sitze" else "heck34" if k != "heck34" else "seite", hand(v) or baujahr(d), f"Erst {d['km']}" if v.get("mileage", 0) < 40000 else d["km"]),
+              ("kofferraum" if re.search("OFFROAD|VAN|ESTATECAR", " ".join(v.get("categories") or [])) and "kofferraum" in fotos else "heck34" if k != "heck34" else "front",
                "Platz für alles" if re.search("OFFROAD|VAN|ESTATECAR", " ".join(v.get("categories") or [])) else "Passt ins Budget",
                rate(d) or f"{de(v['price'])},- €")]
     haken = ["3 Gründe|für diesen {a}.", "{a}?|3 Gründe dafür."][(nummer(v) + runde) % 2].format(a=modell)
@@ -245,7 +265,7 @@ def gruende(v, d, extras, fotos, weiss, runde=0):
               + aussen(v, vorn, weiss, 640, 810, 0, 4, "rechts", "0,0,1.25,0,0,1") + "</div>")
     for i, (k, gross_, klein) in enumerate(punkte):
         von, bis = 4 + i * 5, 9 + i * 5
-        bild = (aussen(v, fotos.get(k, vorn), weiss, 0, 1000, von, bis, "zoom") if k in ("heck34", "front34") or k not in fotos
+        bild = (aussen(v, fotos.get(k, vorn), weiss, 0, 1000, von, bis, "zoom") if k in AUSSEN or k not in fotos
                 else logo(True) + innen(v, fotos[k], 210, von, bis, "rechts"))
         szenen += (f'<div class="szene" data-z="{von},{bis}" style="background:#111;color:#fff">{bild}'
                    f'<div class="riesig" data-z="{von},{bis}" data-a="links" style="left:54px;top:1090px;font-size:290px">{i + 1}</div>'

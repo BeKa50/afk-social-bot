@@ -17,11 +17,10 @@ FREISTELLEN = ("https://github.com/danielgatis/rembg/releases/download/v0.0.0/Bi
 TIEFE = ("https://github.com/fabio-sim/Depth-Anything-ONNX/releases/download/v2.0.0/depth_anything_v2_vits.onnx",
          "d2b11a11c1d4a12b47608fa65a17ee9a4c605b55ee1730c8e3b526304f2562be")
 W, H, FPS = 1080, 1920, 30
-SCHLAG = .625                     # Sekunden pro Schlag (96 BPM), alle Schnitte liegen auf der Musik
+SCHLAG = .625                     # Sekunden pro Schlag, reel_erzeugen passt sie an den Titel an, alle Schnitte liegen auf der Musik
 SCHLAEGE = 26
 BILDER = int(SCHLAEGE * SCHLAG * FPS)
 TITELBILD_MS = 2300               # Standbild für die Übersicht: das ganze Auto mit Name
-MUSIK = 3                         # Anzahl der Stücke in reel/musik-1.m4a, ...
 PX, PY, CW, CH = 300, 350, 1800, 1900  # Rand um das 1200 x 900 große Foto
 yy, xx = np.mgrid[0:H, 0:W].astype(np.float32)
 SZENEN, STIL = [], {}             # wird vor dem Rendern gefüllt und an die Prozesse vererbt
@@ -65,6 +64,28 @@ def ansichten(fotos):
             treffer = [i for i in treffer if werte[i, k] > 0]
         ergebnis[name] = treffer
     return ergebnis
+
+
+def bildschirm(im):
+    """Was der Bildschirm in der Bildmitte zeigt: Farben und feine Kanten je Feld."""
+    k = cv2.cvtColor(cv2.resize(im, (160, 120), interpolation=cv2.INTER_AREA)[20:100, 25:140], cv2.COLOR_BGR2HSV).astype(np.float32)
+    h, s, v = k[..., 0], k[..., 1] / 255, k[..., 2] / 255
+    klassen = [(s < .3) & (v > .45), (s >= .3) & (v > .45) & (h < 22), (s > .35) & (v > .4) & (h >= 22) & (h < 40),
+               (s > .35) & (v > .35) & (h >= 40) & (h < 85), (s > .4) & (v > .35) & (h >= 85) & (h < 130), v < .2]
+    g = cv2.cvtColor(cv2.resize(im, (160, 120)), cv2.COLOR_BGR2GRAY)[20:100, 25:140].astype(np.float32)
+    fein = np.minimum(np.abs(cv2.Laplacian(g, cv2.CV_32F)), 60) / 60
+    return np.concatenate([cv2.resize(x.astype(np.float32), (6, 4), interpolation=cv2.INTER_AREA).ravel() for x in klassen]
+                          + [cv2.resize(fein, (6, 4), interpolation=cv2.INTER_AREA).ravel() * 2])
+
+
+def kamerafoto(fotos):
+    """Nummer des Fotos, auf dem der Bildschirm die Rückfahrkamera zeigt, oder None, wenn es nicht eindeutig ist."""
+    if len(fotos) < 24:
+        return None
+    m = np.load(HIER / "kamera.npz")
+    werte = np.stack([np.concatenate([merkmale(f), bildschirm(f)]) for f in fotos[11:24]]) @ m["w"].astype(np.float32) + float(m["b"])
+    erster, zweiter = np.argsort(-werte)[:2]
+    return 11 + int(erster) if werte[erster] - werte[zweiter] >= .25 else None
 
 
 # ---------- Modelle ----------
@@ -407,20 +428,26 @@ def vorbereiten(v, d, extras, runde=0):
         von += s["laenge"]
     STIL.clear()
     STIL.update([dict(ton=[1.04, 1, .95], raum=[1.12, 1, .93]), dict(ton=[.99, 1, 1.0], raum=[.93, 1, 1.08]),
-                 dict(ton=[1.02, 1, .98], raum=[1, 1, 1])][nummer % 3], musik=1 + nummer % MUSIK)
+                 dict(ton=[1.02, 1, .98], raum=[1, 1, 1])][nummer % 3])
     return wahl
 
 
-def reel_erzeugen(v, d, extras, datei, runde=0):
+def reel_erzeugen(v, d, extras, datei, runde=0, musik=None):
     """Baut das fertige Video. d = daten(v) aus bot.py, extras = Ausstattung in Worten."""
+    global SCHLAG, BILDER
+    import klang
+    musik = musik or "nacht"
+    SCHLAG = klang.schlag(musik)      # Bildwechsel auf den Takt des Titels
+    BILDER = int(SCHLAEGE * SCHLAG * FPS)
+    ein, aus = klang.ffmpeg(musik, BILDER / FPS)
     vorbereiten(v, d, extras, runde)
     programm = shutil.which("ffmpeg")
     if not programm:
         import imageio_ffmpeg
         programm = imageio_ffmpeg.get_ffmpeg_exe()
     befehl = [programm, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-              "-i", str(HIER / f"musik-{STIL['musik']}.m4a"), "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "fast",
-              "-crf", "20", "-maxrate", "14M", "-bufsize", "20M", "-g", "60", "-flags", "+cgop", "-pix_fmt", "yuv420p", "-c:a", "copy",
+              *ein, "-map", "0:v", "-map", "1:a", "-c:v", "libx264", "-preset", "fast",
+              "-crf", "20", "-maxrate", "14M", "-bufsize", "20M", "-g", "60", "-flags", "+cgop", "-pix_fmt", "yuv420p", *aus,
               "-movflags", "+faststart", str(datei)]
     ff = subprocess.Popen(befehl, stdin=subprocess.PIPE)
     cv2.setNumThreads(1)
