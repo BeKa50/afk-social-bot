@@ -7,6 +7,8 @@ const url = u => /^https:\/\//.test(u || '') ? esc(u) : ''
 const lesen = (k, sonst) => { try { return JSON.parse(localStorage.getItem('afk_' + k)) ?? sonst } catch { return sonst } }
 const merken = (k, v) => localStorage.setItem('afk_' + k, JSON.stringify(v))
 const uuid = () => crypto.randomUUID()
+// Beitragsnummer, "folgt" (wird nachgeholt), "" (nicht dort) oder true (Stand eines älteren Bots)
+const fbLink = f => f === true || f == null ? '' : /^[0-9_]+$/.test(f) ? `<br><a href="https://www.facebook.com/${f}" target="_blank" rel="noopener">Auf Facebook ansehen</a>` : `<br><span class="sub">${f === 'folgt' ? 'Facebook folgt noch' : 'Nicht auf Facebook'}</span>`
 const alsApp = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches
 const iphone = /iPhone|iPad/.test(navigator.userAgent)
 
@@ -137,7 +139,7 @@ const V = {
     const fest = stand.offen.filter(p => p.geplant).sort((a, b) => a.geplant < b.geplant ? -1 : 1)
     return `<h1>Was als Nächstes online geht</h1><ul class="list" style="margin-top:18px">${fest.map(p => `<li style="flex-wrap:wrap"><span class="when">${esc(tag(p.geplant.slice(0, 10)))}<small>${esc(p.geplant.slice(11, 13))} Uhr</small></span>${foto(p.foto)}<div>${esc(p.name)}<br><span class="kind">${p.video ? 'Reel' : 'Beitrag'}</span></div>${laeuft(p.id) ? '<span class="kind">Läuft</span>' : `<div class="row" style="flex:1 0 100%"><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Verschieben</button><button class="alt" data-do="raus" data-i="${esc(p.id)}">Aus dem Plan</button></div>`}</li>`).join('') || '<li>Noch nichts freigegeben.</li>'}</ul>
 <h2>Kommt voraussichtlich als Vorschlag</h2><p class="sub">Neuzugänge rutschen nach vorn. Ohne deine Freigabe geht nichts online.</p><ul class="list" style="margin-top:10px">${stand.plan.map(p => `<li><span class="when">${esc(tag(p.tag))}<small>${+p.stunde} Uhr</small></span>${foto(p.foto)}<div>${esc(p.name)}<br><span class="kind">${p.reel ? 'Reel' : 'Beitrag'}${p.neu ? '' : ', Wiederholung'}</span></div></li>`).join('') || '<li>Gerade ist nichts dran.</li>'}</ul>
-<h2>Schon online</h2><ul class="list">${[...stand.online].reverse().map(p => `<li style="flex-wrap:wrap">${foto(p.foto)}<div>${esc(p.name)}<br><a href="${url(p.link)}" target="_blank" rel="noopener">Auf Instagram ansehen</a></div>${laeuft(p.id) ? '<span class="kind">Läuft</span>' : stand.loeschbar ? `<button class="weg" data-do="frage" data-art="loeschen" data-i="${esc(p.id)}">Löschen</button>` : ''}</li>`).join('') || '<li>Gerade nichts.</li>'}</ul>`
+<h2>Schon online</h2><ul class="list">${[...stand.online].reverse().map(p => `<li style="flex-wrap:wrap">${foto(p.foto)}<div>${esc(p.name)}<br><a href="${url(p.link)}" target="_blank" rel="noopener">Auf Instagram ansehen</a>${fbLink(p.facebook)}</div>${laeuft(p.id) ? '<span class="kind">Läuft</span>' : stand.loeschbar ? `<button class="weg" data-do="frage" data-art="loeschen" data-i="${esc(p.id)}">Löschen</button>` : ''}</li>`).join('') || '<li>Gerade nichts.</li>'}</ul>`
   },
   reels() {
     const x = stand.skripte.find(e => e.titel === s.skript), da = stand.privat.gedreht
