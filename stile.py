@@ -6,7 +6,7 @@ from pathlib import Path
 
 HIER = Path(__file__).parent
 DUNKEL = "#111"
-INNEN = {"lenkrad": 360, "carplay": 360, "sitze": 230, "cockpit": 360}   # Ausschnitt der Innenfotos in den Folgebildern
+DETAILS = ("lenkrad", "carplay", "sitze", "kofferraum")   # Detailfotos werden immer ganz gezeigt, nie beschnitten
 FARBEN = [(r"orange", "Orange", "#c9550d"), (r"blau|blue|azul", "Blau", "#1c58c4"), (r"\brot\b|-rot\b|\bred\b|rosso", "Rot", "#b3121d"),
           (r"grün|green|verde", "Grün", "#2b6b46")]
 
@@ -230,10 +230,10 @@ def aussen(v, i, weiss, oben, hoehe, unten=0):
     return (f'<div class="f" style="top:{oben}px;height:{hoehe}px"><img src="{html.escape(v["images"][i]["full"])}" '
             f'style="bottom:{-unten}px;{ecke}"></div>')
 
-def gross(v, i, links):
-    """Innenfoto randlos, links = Ausschnitt in Bildpunkten."""
-    return (f'<div class="f" style="top:0;height:1110px"><img src="{html.escape(v["images"][i]["full"])}" '
-            f'style="width:auto;height:1110px;left:{-links}px"></div>')
+
+def ganz(v, i, oben):
+    """Detailfoto in voller Breite und ganzer Höhe (4:3), nichts wird abgeschnitten."""
+    return f'<div class="f" style="top:{oben}px;height:810px"><img src="{html.escape(v["images"][i]["full"])}" style="top:0;height:810px"></div>'
 
 
 def titelbild(stil, spruch, v, d, fotos, weiss):
@@ -252,23 +252,19 @@ def titelbild(stil, spruch, v, d, fotos, weiss):
                            f'<p class="a eng" style="left:54px;right:54px;top:556px;color:#fff;font-weight:700;font-size:50px;line-height:1.1;letter-spacing:-.03em">{html.escape(drunter)}</p>'
                            + aussen(v, fotos.get("seite", vorn), weiss, 650, 460, 50 if "seite" in fotos else 0) + fuss(v, d))
     if stil == "innen":
-        return seite_bauen(gross(v, fotos["sitze"], 190)
-                           + '<div class="a" style="inset:0 0 240px 0;background:linear-gradient(#111b 0,#1110 26%,#1110 50%,#111 100%)"></div>'
-                           + logo() + h1(zeilen, "top:830px;font-size:138px") + fuss(v, d), "nacht")
+        return seite_bauen(ganz(v, fotos["sitze"], 300) + logo() + h1(zeilen, "top:122px;font-size:84px") + fuss(v, d), "nacht")
     if stil == "pov":
         a, b = map(html.escape, zeilen.split("|"))
-        return seite_bauen(gross(v, fotos["lenkrad"], 200)
-                           + '<div class="a" style="inset:0 0 240px 0;background:linear-gradient(#111b 0,#1110 45%,#1110 80%,#111 100%)"></div>'
-                           + logo() + f'<p class="pov" style="top:170px">{a}</p><p class="pov" style="top:256px">{b}</p>' + fuss(v, d), "nacht")
+        return seite_bauen(ganz(v, fotos["lenkrad"], 300) + logo()
+                           + f'<p class="pov" style="top:122px">{a}</p><p class="pov" style="top:206px">{b}</p>' + fuss(v, d), "nacht")
     if stil == "frage":
-        return seite_bauen(logo() + h1(zeilen, "top:142px;font-size:88px") + f'<div class="f" style="top:340px;height:770px"><img src="'
-                           f'{html.escape(v["images"][fotos["kofferraum"]]["full"])}" style="top:-14px"></div>' + fuss(v, d))
+        return seite_bauen(logo() + h1(zeilen, "top:122px;font-size:84px") + ganz(v, fotos["kofferraum"], 300) + fuss(v, d))
     if stil == "chat":
         blasen = "".join(f'<div class="blase" style="align-self:flex-{"end" if i % 2 else "start"};background:{"#111" if i % 2 else "#e6e7e9"};'
                          f'color:{"#fff" if i % 2 else "#111"};border-bottom-{"right" if i % 2 else "left"}-radius:10px">{html.escape(z)}</div>'
                          for i, z in enumerate(zeilen.split("|")))
         return seite_bauen(logo() + f'<div class="a" style="left:54px;right:54px;top:170px;display:flex;flex-direction:column;gap:18px">{blasen}</div>'
-                           + aussen(v, vorn, weiss, 610, 500) + fuss(v, d))
+                           + aussen(v, vorn, weiss, 540, 570, 60) + fuss(v, d))
     if stil == "woche":
         return seite_bauen(logo() + h1(zeilen, "top:156px;font-size:76px;line-height:1.12")
                            + aussen(v, fotos.get("front34b", vorn), weiss, 440, 670) + fuss(v, d, "background:#111;color:#fff"))
@@ -278,10 +274,14 @@ def titelbild(stil, spruch, v, d, fotos, weiss):
     return seite_bauen(logo() + h1(zeilen, f"top:176px;color:{farbe};font-size:112px") + aussen(v, fotos["seite"], weiss, 470, 640) + fuss(v, d, bunt))
 
 
-def innenbild(v, i, links, zusatz=""):
-    """Innenfoto über das ganze Bild, links = Ausschnitt in Bildpunkten."""
-    return seite_bauen(f'<div class="f" style="top:0;height:1350px"><img src="{html.escape(v["images"][i]["full"])}" '
-                       f'style="width:auto;height:1350px;left:-{links}px"></div>{zusatz}')
+def doppelbild(v, a, b, farbe=DUNKEL, gespiegelt=False):
+    """Zwei ganze Detailfotos übereinander, versetzt auf der Lackfarbe."""
+    return seite_bauen("".join(f'<img class="a" src="{html.escape(v["images"][i]["full"])}" style="width:880px;height:660px;top:{n * 690}px;'
+                               f'{"right" if bool(n) != gespiegelt else "left"}:0">' for n, i in enumerate((a, b))), stil=f"background:{farbe}")
+
+
+def einzelbild(v, i, zeilen):
+    return seite_bauen(logo() + h1(zeilen, "top:176px;font-size:92px") + ganz(v, i, 540))
 
 
 def folgebilder(v, d, extras, fotos, weiss, runde=0, titel=()):
@@ -290,17 +290,20 @@ def folgebilder(v, d, extras, fotos, weiss, runde=0, titel=()):
     schon = {{"innen": "sitze", "pov": "lenkrad", "frage": "kofferraum"}.get(s) for s in titel}
     def mit_text(k, zeilen):
         return seite_bauen(logo() + h1(zeilen, "top:176px;font-size:92px") + aussen(v, fotos[k], weiss, 540, 810))
-    def innen(k):
-        return innenbild(v, fotos[k], INNEN[k])
     antrieb = "|".join(x for x in (d["ps"], " · ".join(y for y in (d["getriebe"], d["sprit"]) if y)) if x)
-    # Außen und innen abwechselnd, damit in jeder Auswahl beides vorkommt
-    alle = {"heck34": lambda: mit_text("heck34", antrieb), "lenkrad": lambda: innen("lenkrad"), "carplay": lambda: innen("carplay"),
-            "front": lambda: mit_text("front", "|".join(["Mit dabei:", *extras[:2]]) if extras else d["name"]), "sitze": lambda: innen("sitze"),
-            "kofferraum": lambda: seite_bauen(logo() + h1("Und hinten|ist Platz.", "top:176px;font-size:92px") + '<div class="f" style="top:540px;'
-                                              f'height:810px"><img src="{html.escape(v["images"][fotos["kofferraum"]]["full"])}"></div>')}
-    seiten = [bauen for k, bauen in alle.items() if k in fotos and k not in schon]
-    if len(seiten) < 4 and "cockpit" in fotos:
-        seiten.append(lambda: innen("cockpit"))
+    aussen_ = [bauen for k, bauen in (("heck34", lambda: mit_text("heck34", antrieb)),
+                                      ("front", lambda: mit_text("front", "|".join(["Mit dabei:", *extras[:2]]) if extras else d["name"]))) if k in fotos]
+    details = [k for k in DETAILS if k in fotos and k not in schon]
+    if len(details) % 2 and "cockpit" in fotos:
+        details.append("cockpit")
+    farbe = (lack(v) or (None, DUNKEL))[1]
+    innen = [lambda a=a, b=b, n=n: doppelbild(v, fotos[a], fotos[b], farbe, n % 2 == 1)
+             for n, (a, b) in enumerate(zip(details[::2], details[1::2]))]
+    if len(details) % 2:
+        letztes = details[-1]
+        innen.append(lambda: einzelbild(v, fotos[letztes], "Und hinten|ist Platz." if letztes == "kofferraum" else "Schau dich|ruhig um."))
+    # Außen und innen abwechselnd
+    seiten = [s for paar in zip(aussen_, innen) for s in paar] + aussen_[len(innen):] + innen[len(aussen_):]
     if len(seiten) < 2:   # nichts sicher erkannt, dann die ersten Fotos des Inserats
         fotos = {str(i): i for i in range(1, min(5, len(v["images"])))}
         seiten = [lambda k=k: mit_text(k, d["name"]) for k in fotos]

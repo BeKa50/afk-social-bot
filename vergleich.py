@@ -4,7 +4,7 @@ Hier entstehen Auswahl, Sprüche und Bilder. Vorschlagen, Posten und Prüfen mac
 import html, re
 from datetime import date
 from itertools import combinations
-from stile import INNEN, aussen, de, fuss, h1, innenbild, lack, logo, nummer, seite_bauen
+from stile import aussen, de, doppelbild, einzelbild, fuss, h1, lack, logo, nummer, seite_bauen
 
 SPERRE = 60          # so viele Tage kommt dieselbe Zusammenstellung nicht noch einmal
 GRENZEN = (10000, 15000, 20000, 25000, 30000)
@@ -167,13 +167,45 @@ def pflicht(d):
     return "".join(f'<span class="eng">{html.escape(t)}</span>' for t in (*d["wltp"].split(" · "), f"Preis {steuer}"))
 
 
-def titel(stil, zeilen, k, daten, fotos, runde=0):
-    """(HTML, Klasse) des Titelbilds. daten und fotos in der Reihenfolge der Autos, fotos = [(Ansichten, weiße Fotos)]."""
+def auf(farbe):
+    """Schriftfarbe auf einer Lackfarbe."""
+    return "#111" if farbe == "#e9eaec" else "#fff"
+
+
+def grosse_rate(d, groesse):
+    return (f'<span style="display:block;font:700 {max(26, groesse // 3)}px/1.3 M">mtl. ca.</span>'
+            f'<b class="eng" style="font:800 {groesse}px/1 M;letter-spacing:-.05em">{de(d["fin"]["monthlyRate"])},- € <span style="font-size:.5em">²</span></b>')
+
+
+def titel(stil, zeilen, k, daten, fotos, runde=0, voll=False):
+    """(HTML, Klasse) des Titelbilds. daten und fotos in der Reihenfolge der Autos, fotos = [(Ansichten, weiße Fotos)].
+    Im Beitrag steht vorn nur das Nötigste, die Angaben zum Auto kommen auf den nächsten Bildern. voll = alles auf einem Bild,
+    für Story und WhatsApp, weil dort kein Text und kein zweites Bild dabei ist."""
     autos, e = k["autos"], html.escape
     blick = "front34b" if runde % 2 else "front34"
     def vorn(i, stil_):
         f, weiss = fotos[i]
         return foto(autos[i], f.get(blick, f["front34"]), weiss, stil_)
+    if stil == "duell" and not voll:
+        inhalt = ""
+        for i, (d, (team, farbe)) in enumerate(zip(daten, teams(autos, runde))):
+            inhalt += (f'<div class="f" style="top:{i * 645}px;height:645px">{vorn(i, "width:740px;right:-20px;left:auto;bottom:0")}'
+                       f'<div class="a" style="left:0;top:0;bottom:0;width:372px;background:{farbe};color:{auf(farbe)}">'
+                       f'<p class="a" style="left:48px;right:20px;top:{56 if i else 170}px;font:800 100px/.98 M;letter-spacing:-.05em">Team<span class="eng">{e(team)}</span></p>'
+                       f'<div class="a" style="left:48px;right:16px;bottom:{64 if i else 44}px">{grosse_rate(d, 78)}</div></div></div>')
+        return (inhalt + logo(teams(autos, runde)[0][1] != "#e9eaec") + '<div class="a" style="left:0;right:0;top:643px;height:4px;background:#fff"></div>'
+                f'<small class="a" style="left:0;right:0;bottom:0;height:60px;background:#111;color:#fff;padding:14px 48px;font-size:22px">{HINWEIS}</small>'), ""
+    if stil == "karten" and not voll:
+        n = len(autos)
+        breite, abstand = (490, 20) if n == 2 else (324, 14)
+        bild_h = breite * 3 // 4
+        inhalt = logo() + h1(zeilen, "top:150px;font-size:104px")
+        for i, (v, d) in enumerate(zip(autos, daten)):
+            inhalt += (f'<div class="a" style="left:{40 + i * (breite + abstand)}px;top:{430 if n == 2 else 480}px;width:{breite}px;background:#fff;color:#111;border-radius:22px;overflow:hidden">'
+                       f'<div style="position:relative;height:{bild_h}px">{vorn(i, f"width:{breite}px;left:0;bottom:0")}</div>'
+                       f'<div style="padding:{34 if n == 2 else 24}px 26px {44 if n == 2 else 34}px"><p class="eng" style="font:800 {44 if n == 2 else 31}px/1.2 M;letter-spacing:-.035em;margin-bottom:{30 if n == 2 else 20}px">{e(modell(v))}</p>'
+                       f'{grosse_rate(d, 100 if n == 2 else 68)}</div></div>')
+        return inhalt + f'<small class="a" style="left:54px;bottom:44px;font-size:22px">{HINWEIS}</small>', "nacht"
     if stil == "duell":
         inhalt = ""
         for i, (v, d, (team, farbe)) in enumerate(zip(autos, daten, teams(autos, runde))):
@@ -214,10 +246,12 @@ def titel(stil, zeilen, k, daten, fotos, runde=0):
         links = bild_b - 26
         inhalt += (f'<div class="a" style="left:0;top:{kopf + i * h}px;width:1080px;height:{h}px;border-top:8px solid {farbe}">'
                    f'<div class="a" style="left:0;top:0;width:{links - 34}px;height:{h - 8}px;overflow:hidden">{vorn(i, f"width:{links - 34}px;left:0;bottom:0")}</div>'
+                   + (f'<div class="a" style="left:{links}px;right:40px;top:{52 if n == 3 else 28}px"><p class="eng" style="font:800 {48 if n == 3 else 42}px/1.2 M;letter-spacing:-.035em;margin-bottom:{18 if n == 3 else 8}px">{e(modell(v))}</p>'
+                      f'{grosse_rate(d, 84 if n == 3 else 76)}</div></div>' if not voll else
                    f'<div class="a" style="left:{links}px;right:40px;top:{26 if n == 3 else 12}px"><p class="eng" style="font:800 37px/1.2 M;letter-spacing:-.03em">{e(d["name"])}</p>'
                    f'<p class="eng" style="font-size:25px">EZ {ez(d)} · {d["km"]} · {d["ps"]}</p>'
                    f'<div class="r" style="margin:{"16px 0 12px" if n == 3 else "8px 0 6px"}"><b style="font:800 62px/1 M;letter-spacing:-.05em">{de(v["price"])},- €</b><b style="font:700 27px M">{rate(d)}</b></div>'
-                   f'<p class="eng" style="font-size:21px">{e(" · ".join(d["wltp"].split(" · ")[:2]))}</p><p class="eng" style="font-size:21px">{e(d["wltp"].split(" · ")[2])} · Preis {e(d["steuer"])}</p></div></div>')
+                   f'<p class="eng" style="font-size:21px">{e(" · ".join(d["wltp"].split(" · ")[:2]))}</p><p class="eng" style="font-size:21px">{e(d["wltp"].split(" · ")[2])} · Preis {e(d["steuer"])}</p></div></div>'))
     return inhalt + f'<small class="a" style="left:54px;bottom:{28 if n == 3 else 22}px;font-size:22px">{HINWEIS}</small>', ""
 
 
@@ -227,7 +261,7 @@ def titelbild(*args):
 
 def statusbild(*args):
     """Dasselbe Bild im Hochformat für Story und WhatsApp."""
-    inhalt, klasse_ = titel(*args)
+    inhalt, klasse_ = titel(*args, voll=True)
     return seite_bauen('<p class="a" style="left:0;right:0;top:150px;text-align:center;color:#fff;font:800 76px/1 M;letter-spacing:-.045em">Was sagst du?</p>'
                        f'<div class="a {klasse_}" style="left:0;top:285px;width:1080px;height:1350px;overflow:hidden;{"" if klasse_ else "background:#fff"}">{inhalt}</div>'
                        '<p class="a" style="left:0;right:0;top:1690px;text-align:center;color:#fff;font:700 40px/1 M">www.afkonline.de</p>',
@@ -235,17 +269,30 @@ def statusbild(*args):
 
 
 def folgebilder(k, daten, extras, fotos, runde=0):
-    """Je Auto eine Seite mit Ausstattung, Preis und Rate. Beim Duell dazu je ein Blick nach innen."""
-    seiten = []
-    duell = len(k["autos"]) == 2
-    marken = [f"Team {t}" for t, _ in teams(k["autos"], runde)] if duell else [modell(v) for v in k["autos"]]
-    for v, d, x, (f, weiss), marke in zip(k["autos"], daten, extras, fotos, marken):
+    """Je Auto eine Seite mit allen Angaben, beim Duell dazu der Innenraum. Zum Schluss beide von hinten, nur mit dem Team.
+    Welches Auto gemeint ist, zeigt die Reihenfolge, deshalb steht das Team nicht auf jedem Bild."""
+    seiten, duell, namen = [], len(k["autos"]) == 2, teams(k["autos"], runde) if len(k["autos"]) == 2 else []
+    for n, (v, d, x, (f, weiss)) in enumerate(zip(k["autos"], daten, extras, fotos)):
         i = f.get("front34" if runde % 2 else "front34b", f["front34"])
-        zeilen = "|".join([marke, *(x[:2] or [d["ps"]])])
+        zeilen = "|".join(x[:3] or [y for y in (d["ps"], d["getriebe"]) if y])
         farbe = (lack(v) or (None, "#111"))[1]
         seiten.append(seite_bauen(logo() + h1(zeilen, f"top:160px;font-size:88px;color:{farbe}") + aussen(v, i, weiss, 470, 640)
                                   + fuss(v, d, f"background:{farbe};color:#fff")))
-        innen = next((s for s in ("lenkrad", "sitze", "carplay") if s in f), None)
-        if duell and innen:
-            seiten.append(innenbild(v, f[innen], INNEN[innen], f'<p class="pov" style="top:70px">{html.escape(marke)}</p>'))
+        innen = [f[s] for s in ("lenkrad", "carplay", "sitze", "cockpit") if s in f][:2]
+        if duell and len(innen) == 2:
+            seiten.append(doppelbild(v, *innen, namen[n][1], bool(n)))
+        elif duell and innen:
+            seiten.append(einzelbild(v, innen[0], "Platz|nehmen."))
+    if duell and all("heck34" in f for f, _ in fotos):
+        seiten.append(finale(k, fotos, namen))
     return seiten
+
+
+def finale(k, fotos, namen):
+    """Letztes Bild: beide Autos von hinten in der Mitte, die Teams außen."""
+    inhalt = ""
+    for i, (v, (f, weiss), (team, farbe)) in enumerate(zip(k["autos"], fotos, namen)):
+        inhalt += (f'<div class="a" style="left:0;right:0;top:{1230 if i else 0}px;height:120px;background:{farbe};color:{auf(farbe)};padding:0 54px;text-align:{"right" if i else "left"}">'
+                   f'<p class="eng" style="font:800 92px/114px M;letter-spacing:-.05em">Team {html.escape(team)}</p></div>'
+                   + aussen(v, f["heck34"], weiss, 677 if i else 120, 553, 80))
+    return seite_bauen(inhalt)

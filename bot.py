@@ -28,6 +28,7 @@ WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwe
 REEL_TAGE = [1, 3, 6]             # Di, Do und So ist der letzte Vorschlag des Tages ein Reel statt eines Bilderbeitrags
 REEL_FOTOS = 25                   # Fahrzeuge mit weniger Fotos kommen an diesen Plätzen erst zuletzt dran
 VERGLEICH_TAGE = [0, 2, 5]        # Mo, Mi und Sa ist der letzte Vorschlag des Tages ein Duell oder Vergleich mehrerer Autos
+DUELL_REEL_TAGE = [5]             # an diesen Vergleichstagen kommt ein Duell als Reel
 ABSTAND = 2                       # weniger Stunden dürfen nicht zwischen zwei Beiträgen liegen, sonst nehmen sie sich Reichweite
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
@@ -505,9 +506,8 @@ def neue_varianten(post, zustand):
     if post.get("nrn"):
         post["runde"] = post.get("runde", 0) + 1
         k = post["vergleich"] | {"autos": [aktuell[nr] for nr in post["nrn"]]}
-        varianten, _, _ = vergleich_bilder(k, post["runde"], nur_titel=True)
-        post.update(varianten=varianten, wahl=0)
-        post["bilder"][0] = varianten[0]["bild"]
+        varianten, folge, status = vergleich_bilder(k, post["runde"])  # hier alle Bilder, damit sie zusammenpassen
+        post.update(varianten=varianten, wahl=0, bilder=[varianten[0]["bild"], *folge], status=status)
         text_setzen(post, varianten[0]["text"])
         return
     v = aktuell[post["nr"]]
@@ -565,18 +565,86 @@ def videos_aufraeumen(zustand):
         pass  # beim nächsten Lauf wieder
 
 
-def reel_bauen(v, runde=0):
-    """Fertiges Reel als (Datei, Adresse) oder None, wenn es für dieses Fahrzeug nicht geht."""
-    nr = v["internalNumber"]
+def reel_datei(nr):
+    return Path(tempfile.mkdtemp()) / f"{''.join(c for c in nr if c.isalnum())}-{int(time.time())}.mp4"
+
+
+def reel_bauen(v, zustand, runde=0, ohne=()):
+    """Fertiges Reel als (Datei, Adresse, Stil) oder None, wenn es für dieses Fahrzeug nicht geht. Klappt ein Stil nicht, kommt der nächste."""
+    nr, grund = v["internalNumber"], "kein passender Stil"
     try:
-        import reel  # erst hier, damit ein Fehler im Videoteil nie die normalen Beiträge stört
+        import reelstile  # erst hier, damit ein Fehler im Videoteil nie die normalen Beiträge stört
         d = daten(v)
-        datei = Path(tempfile.mkdtemp()) / f"{''.join(c for c in nr if c.isalnum())}-{int(time.time())}.mp4"
-        reel.reel_erzeugen(v, d, ausstattung(d), datei, runde)
-        return datei, video_ablegen(datei)
+        fotos, weiss = stile.fotos_ordnen(v, foto_laden)
+        wahl = reelstile.auswaehlen(v, fotos, zustand, runde, ohne)
+        for stil in dict.fromkeys(wahl[:2] + [s for s in wahl if s == "studio"]):  # Studio braucht keinen Browser und bleibt als Reserve
+            try:
+                datei = reel_datei(nr)
+                if stil == "studio":
+                    import reel
+                    reel.reel_erzeugen(v, d, ausstattung(d), datei, runde)
+                else:
+                    reelstile.aufnehmen(getattr(reelstile, stil)(v, d, ausstattung(d), fotos, weiss, runde), datei, 1 + (stile.nummer(v) + runde) % 3)
+                adresse = video_ablegen(datei)
+                zustand["reel_verlauf"] = (zustand.get("reel_verlauf", []) + [stil])[-8:]
+                return datei, adresse, stil
+            except Exception as fehler:
+                print(f"Reel {nr}, Stil {stil}: {fehler!r}")
+                grund = grund_text(fehler)
     except Exception as fehler:
         print(f"Reel {nr}: {fehler!r}")
-        meldung(f"🎬 Für {nr} konnte ich kein Reel bauen: {grund_text(fehler)}\nHier kommt der normale Beitrag mit Bildern.")
+        grund = grund_text(fehler)
+    if not ohne:
+        meldung(f"🎬 Für {nr} konnte ich kein Reel bauen: {grund}\nHier kommt der normale Beitrag mit Bildern.")
+
+
+def duell_reel(k, runde=0):
+    """Das Reel zu einem Duell als (Datei, Adresse, Stil) oder None."""
+    nr = vergleich.name(k)
+    try:
+        import reelstile
+        fotos, weiss = zip(*(stile.fotos_ordnen(v, foto_laden) for v in k["autos"]))
+        datei = reel_datei(nr)
+        reelstile.aufnehmen(reelstile.duell(k["autos"], [daten(v) for v in k["autos"]], fotos, weiss, vergleich.teams(k["autos"], runde), runde),
+                            datei, 1 + sum(map(stile.nummer, k["autos"])) % 3)
+        return datei, video_ablegen(datei), "duell"
+    except Exception as fehler:
+        print(f"Duell-Reel {nr}: {fehler!r}")
+
+
+def reel_eintragen(post, video):
+    import reelstile
+    post.update(video=video[1], reelstil=video[2], titel_ms=reelstile.TITELBILD[video[2]])
+
+
+def reelstil_wechseln(post, zustand):
+    """Ein Reel bekommt einen anderen Stil, ein Duell wechselt zwischen Bildern und Reel."""
+    if post.get("nrn") and post.get("video"):
+        for feld in ("video", "reelstil", "titel_ms"):
+            post.pop(feld, None)
+        return "Das Duell ist wieder ein Beitrag mit Bildern."
+    aktuell = verfuegbare()
+    if not unveraendert(post, aktuell):
+        raise RuntimeError(f"{post['nr']} ist inzwischen geändert oder nicht mehr verfügbar.")
+    if post.get("nrn"):
+        if len(post["nrn"]) != 2:
+            raise RuntimeError("Ein Reel gibt es nur für Duelle mit zwei Autos.")
+        video = duell_reel(post["vergleich"] | {"autos": [aktuell[nr] for nr in post["nrn"]]}, post.get("runde", 0))
+    elif not post.get("video"):
+        raise RuntimeError("Das ist kein Reel.")
+    else:
+        gesehen = post.setdefault("reel_gesehen", [post.get("reelstil") or "studio"])
+        v = aktuell[post["nr"]]
+        video = reel_bauen(v, zustand, post.get("runde", 0), gesehen)
+        if not video and len(gesehen) > 1:  # alle einmal gezeigt, also von vorn
+            gesehen[:] = [post["reelstil"]]
+            video = reel_bauen(v, zustand, post.get("runde", 0), gesehen)
+        if video:
+            gesehen.append(video[2])
+    if not video:
+        raise RuntimeError("Das hat gerade nicht geklappt. Der Vorschlag bleibt, wie er ist.")
+    reel_eintragen(post, video)
+    return "Das neue Reel ist da."
 
 
 def reelwunsch(zustand):
@@ -669,7 +737,7 @@ def video_container(ich, post, **werte):
 
 def beitrag_vorbereiten(ich, post):
     if post.get("video"):
-        return video_container(ich, post, media_type="REELS", caption=post["cap"], share_to_feed="true", thumb_offset=2300)
+        return video_container(ich, post, media_type="REELS", caption=post["cap"], share_to_feed="true", thumb_offset=post.get("titel_ms", 2300))
     teile = []
     for datei in post["bilder"]:
         teil = ig("POST", f"{ich}/media", image_url=bild_url(datei), is_carousel_item="true")["id"]
@@ -823,7 +891,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
         raise Unvollstaendig(f"{nr}: Text zu lang.")
     varianten, folge, status = bilder_erzeugen(v, zustand, runde)
     dateien = [varianten[0]["bild"], *folge, status]
-    video = reel_bauen(v, runde) if als_reel else None
+    video = reel_bauen(v, zustand, runde) if als_reel else None
     if video:  # ein Reel hat sein eigenes Titelbild
         varianten = []
     kurz = varianten[0]["text"] if varianten else ""
@@ -859,7 +927,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
         zustand["offen"][kennung].update(varianten=varianten, wahl=0)
         zustand["stil_verlauf"] = (zustand.get("stil_verlauf", []) + [varianten[0]["stil"]])[-8:]
     if video:
-        zustand["offen"][kennung]["video"] = video[1]
+        reel_eintragen(zustand["offen"][kennung], video)
     if video and termin:
         zustand["offen"][kennung]["geplant"] = termin
         merken(nachrichten, meldung(f"Das ist die neue Fassung zu {nr}. Sie ersetzt die alte und geht wie von dir freigegeben am "
@@ -885,7 +953,7 @@ def vergleich_dran(wochentag, zeiten, zeit, zustand):
     return wochentag in tage and zeit == zeiten[-1]
 
 
-def vergleich_vorschlagen(sofort, zustand):
+def vergleich_vorschlagen(sofort, zustand, als_reel=False):
     """Schlägt den besten Vergleich vor und meldet zurück, ob es einen gab."""
     k = next(iter(vergleich_moeglich(sofort, zustand)), None)
     if not k:
@@ -896,12 +964,13 @@ def vergleich_vorschlagen(sofort, zustand):
             zustand["abgelehnt"].append(vergleich.name(k))
             return False
         k = k | {"autos": k["autos"][:-1]}
-    vergleich_bauen(k, zustand)
+    vergleich_bauen(k, zustand, als_reel)
     return True
 
 
-def vergleich_bauen(k, zustand):
+def vergleich_bauen(k, zustand, als_reel=False):
     autos, nr = k["autos"], vergleich.name(k)
+    video = duell_reel(k) if als_reel and len(autos) == 2 else None  # klappt es nicht, kommt das Duell mit Bildern
     varianten, folge, status = vergleich_bilder(k)
     kurz, links = varianten[0]["text"], [fahrzeuglink(v)[0] for v in autos]
     cap, nachrichten, whatsapp = vergleichstext(autos, kurz), [], []
@@ -917,6 +986,8 @@ def vergleich_bauen(k, zustand):
                                 "cap": cap, "fb_text": vergleichstext(autos, kurz, links), "bilder": [varianten[0]["bild"], *folge],
                                 "status": status, "stand": vergleichsstand(autos), "runde": 0, "varianten": varianten, "wahl": 0,
                                 "nachrichten": nachrichten, "whatsapp": whatsapp}
+    if video:
+        reel_eintragen(zustand["offen"][kennung], video)
     zustand["vergleiche"] = (zustand.get("vergleiche", []) + [
         {"nrn": [v["internalNumber"] for v in autos], "art": k["art"], "tag": heute_datum()}])[-20:]
     app.melden(f"{vergleichsname(autos)} wartet auf deine Freigabe.", "Neuer Vorschlag")
@@ -945,7 +1016,7 @@ def aus_archiv(kennung, zustand):
             k["art"] = None
         if not k["art"] or len(vergleichstext(autos, "x" * 130)) > 2200:
             raise RuntimeError("Die Preise haben sich geändert, die Autos passen so nicht mehr zusammen. Der Beitrag bleibt im Archiv.")
-        vergleich_bauen(k, zustand)
+        vergleich_bauen(k, zustand, bool(post.get("video")))
     else:
         vorschlagen(autos[0], zustand, runde=post.get("runde", 0), wiederholung=post.get("wiederholung", False), als_reel=bool(post.get("video")))
     del archiv(zustand)[kennung]
@@ -1108,7 +1179,7 @@ def tagesvorschlag(sofort, zustand):
         zustand["tag"]["anzahl"] += 1
         return False
     als_reel = reel_dran(jetzt().weekday(), zeiten, zeit)
-    if vergleich_dran(jetzt().weekday(), zeiten, zeit, zustand) and vergleich_vorschlagen(sofort, zustand):
+    if vergleich_dran(jetzt().weekday(), zeiten, zeit, zustand) and vergleich_vorschlagen(sofort, zustand, jetzt().weekday() in DUELL_REEL_TAGE):
         zustand["tag"]["anzahl"] += 1
         return True
     for v, post in reihenfolge(sofort, zustand, heute_datum(), zeit, als_reel):
@@ -1161,7 +1232,7 @@ def plan_eintraege(sofort, zustand):
             k = vergleich_dran(tag.weekday(), zeiten, zeit, zustand) and next(iter(vergleich_moeglich(sofort, zustand, verlauf, tag.date().isoformat())), None)
             if k:
                 verlauf.append({"nrn": [v["internalNumber"] for v in k["autos"]], "art": k["art"], "tag": tag.date().isoformat()})
-                eintraege.append((tag, zeit, False, k, None))
+                eintraege.append((tag, zeit, tag.weekday() in DUELL_REEL_TAGE and len(k["autos"]) == 2, k, None))
                 continue
             v, post = next((p for p in reihenfolge(sofort, zustand, tag.date().isoformat(), zeit, als_reel)
                             if p[0]["internalNumber"] not in dran), (None, None))
@@ -1258,7 +1329,7 @@ def freigeben(post, kennung, zustand, mit_story):
                                       "runde": post.get("runde", 0)}
     if post.get("nrn"):
         zustand["gepostet"][media_id]["nrn"] = post["nrn"]
-    if post.get("varianten"):  # merken, was gefallen hat, für die nächste Auswahl und den Analysten
+    if post.get("varianten") and not post.get("video"):  # merken, was gefallen hat, für die nächste Auswahl und den Analysten
         stil = post["varianten"][post.get("wahl", 0)]["stil"]
         zustand["gepostet"][media_id]["stil"] = stil
         zustand["stil_verlauf"] = (zustand.get("stil_verlauf", []) + [stil])[-8:]
@@ -1542,11 +1613,14 @@ def app_zeigen(zustand):
         def grund(nr, stand_):
             return {"nr": nr, "name": (stand_.get("Bezeichnung") or nr).split(" | ")[0], "preis": stand_.get("Preis", ""), "foto": bilder.get(nr.split(" + ")[0], "")}
 
+        import reelstile
+
         def karte(kennung, p):
             text, _, rest = p["cap"].partition("\n\n")
             return grund(p["nr"], p.get("stand") or {}) | {
                 "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant"),
-                "varianten": [{f: x[f] for f in ("name", "bild", "text")} for x in p.get("varianten") or []], "wahl": p.get("wahl", 0)}
+                "varianten": [{f: x[f] for f in ("name", "bild", "text")} for x in (not p.get("video") and p.get("varianten")) or []],
+                "wahl": p.get("wahl", 0), "reelstil": reelstile.NAMEN.get(p.get("reelstil"), ""), "duell": len(p.get("nrn") or []) == 2}
 
         offen = [karte(i, p) for i, p in zustand["offen"].items()]
         aufgehoben = [karte(i, p) | {"da": all(n in bilder for n in p.get("nrn") or [p["nr"]])} for i, p in archiv(zustand).items()]
@@ -1586,12 +1660,14 @@ def app_auftrag(a, zustand):
             return "Der Beitrag steht wieder bei deinen Vorschlägen."
     if art in ("holen", "archiv_weg"):
         raise RuntimeError("Dieser Beitrag liegt nicht mehr im Archiv.")
-    if art in ("posten", "planen", "ablehnen", "archivieren", "text", "raus", "stile"):
+    if art in ("posten", "planen", "ablehnen", "archivieren", "text", "raus", "stile", "reelstil"):
         post = zustand["offen"].get(kennung)
         if not post:
             raise RuntimeError("Diesen Vorschlag gibt es nicht mehr. Vielleicht hat ihn schon jemand erledigt.")
         if art in ("posten", "planen", "text"):
             variante_waehlen(post, a["variante"] if isinstance(a.get("variante"), int) else None)
+        if art == "reelstil":
+            return reelstil_wechseln(post, zustand)
         if art == "stile":
             neue_varianten(post, zustand)
             return "Zwei andere Titelbilder sind da."

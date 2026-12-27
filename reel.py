@@ -241,7 +241,7 @@ def nah(s, fx, fy, zoom, seitlich, hoch, scharf, licht):
     w = np.clip((np.abs(d) - .16) / .3, 0, 1)[..., None]
     c = linear(c * (1 - w) + unscharf * w)
     if ganz:
-        kante = np.clip(np.minimum(y0 - 8, 892 - y0) / 170, 0, 1)
+        kante = np.clip(np.minimum(y0 - 4, 896 - y0) / 60, 0, 1)
         kante = (kante * kante * (3 - 2 * kante))[..., None]
         grund = cv2.GaussianBlur(cv2.resize(s["farbe"], (27, 48), interpolation=cv2.INTER_AREA), (0, 0), 5)
         c = c * kante + linear(cv2.resize(grund, (W, H), interpolation=cv2.INTER_CUBIC)) * .22 * (1 - kante)
@@ -305,10 +305,11 @@ def szene(i, schlag):
     if s["art"] == "schluss":
         return (studio(e, e["cx"], e["cy"], .90 + .06 * t, -.8 + 1.6 * t, min(1, t * 1.6),
                        .5 + .45 * weich(min(1, t * 2)), .7), s["text"], rein((sek - .25) / .6))
-    fahrt = {"felge": (575 + 50 * t, 470, 2.25 + .25 * t, -1 + 2 * t, .3, (600, 450)),
-             "lenkrad": (560 - 40 * t, 500 - 10 * t, 2.2 + .2 * t, 1 - 2 * t, 0, (540, 480)),
-             "carplay": (590 + 20 * t, 440, .98 + .07 * t, -.8 + 1.6 * t, 0, (600, 420)),
-             "cockpit": (585 + 30 * t, 430, 1.22 + .12 * t, -1 + 2 * t, 0, (600, 420))}[s["art"]]
+    # Lenkrad, Bildschirm und Cockpit immer ganz zeigen: Bei Zoom .9 füllt das Foto genau die Breite
+    fahrt = {"felge": (590 + 20 * t, 460, 1.25 + .1 * t, -1 + 2 * t, .3, (600, 450)),
+             "lenkrad": (600, 450, .90 + .02 * t, .6 - 1.2 * t, 0, (540, 480)),
+             "carplay": (600, 450, .90 + .02 * t, -.6 + 1.2 * t, 0, (600, 420)),
+             "cockpit": (600, 450, .90 + .02 * t, -.6 + 1.2 * t, 0, (600, 420))}[s["art"]]
     return nah(e, *fahrt, t), s["text"], rein((sek - .1) / .35)
 
 
