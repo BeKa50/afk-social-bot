@@ -23,6 +23,12 @@ jobs:
       url: ${{ steps.seite.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Offene Reels dazulegen   # damit sie in der App abspielbar sind
+        run: |
+          mkdir -p app/reels
+          gh release download reels --pattern "*.mp4" --dir app/reels || echo "Gerade kein Reel offen."
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
