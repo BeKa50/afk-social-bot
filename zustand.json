@@ -100,5 +100,17 @@
    19
   ]
  },
- "facebook_offen": {}
+ "facebook_offen": {},
+ "scout": {
+  "konten": {
+   "autolandalthoff": 0,
+   "autohaus_bleuel": 0,
+   "autohaus_arnold.korbach": 0,
+   "autohauskuehl": 0,
+   "autohauspirna": 0
+  },
+  "geprueft": [],
+  "gesehen": [],
+  "ideen": []
+ }
 }
