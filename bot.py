@@ -8,11 +8,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 import requests
 import app_anbindung as app
+import stile
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
 NEUE_FOTOS = 5                    # ab so vielen zusätzlichen Fotos im Inserat gibt es einen neuen Vorschlag
-FOTOS = [1, 3, 5, 8, 10]          # 1 = Titelbild, bis 7 außen, ab 8 innen
 WEBSEITE = "https://www.afkonline.de"
 POSTZEITEN = {12: 11, 19: 17}     # Uhrzeit, zu der geplante Beiträge online gehen: Stunde, ab der der Vorschlag kommt
 # Redaktionsplan, Montag bis Sonntag: bevorzugte Postzeiten des Tages, die beste zuerst.
@@ -24,7 +24,6 @@ FUER_ALTE = [(1, 12), (3, 19), (6, 19)]  # Di 12, Do 19 und So 19 Uhr gehören F
 STANDZEIT = 30                    # erst so viele Tage nach dem Einstellen wird ein Fahrzeug erneut beworben
 VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf wach, weil GitHub nur etwa stündlich startet
 WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwei Beiträgen zum selben Fahrzeug
-TITELFOTOS = [1, 3, 5]            # wechselndes Titelfoto bei jeder Wiederholung
 REEL_TAGE = [1, 3, 6]             # Di, Do und So ist der letzte Vorschlag des Tages ein Reel statt eines Bilderbeitrags
 REEL_FOTOS = 25                   # Fahrzeuge mit weniger Fotos kommen an diesen Plätzen erst zuletzt dran
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
@@ -257,8 +256,8 @@ def ausstattung(d):
     return [m.expand(klar) for m, klar in treffer if m][:3]
 
 
-def kurztext(v, d, runde=0):
-    """Zwei kurze Sätze mit genau einem Emoji, passend zu Fahrzeugart und Ausstattung."""
+def kurztext(v, d, satz="", runde=0):
+    """Zwei kurze Sätze mit genau einem Emoji. Der erste kommt vom Stil des Titelbilds oder passt zur Fahrzeugart."""
     art = " ".join(v.get("categories") or [])
     if v.get("mileage", 0) < 1000:
         gruppe = "tageszulassung"
@@ -270,7 +269,7 @@ def kurztext(v, d, runde=0):
         gruppe = next((g for k, g in (("OFFROAD", "suv"), ("VAN", "van"), ("ESTATECAR", "kombi")) if k in art), "kompakt")
     saetze = SPRUECHE[gruppe]
     nummer = int("".join(c for c in v["internalNumber"] if c.isdigit()) or 0)
-    satz = saetze[(nummer + runde) % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
+    satz = satz or saetze[(nummer + runde) % len(saetze)].format(a=f"{v['manufacturerName']} {v['modelName']}", km=d["km"], ps=d["ps"])
     extras = ausstattung(d)
     mit = " und ".join(filter(None, [", ".join(extras[:-1]), extras[-1]])) if extras else ""
     return satz + (f"\nMit dabei: {mit}." if mit else "")
@@ -296,7 +295,7 @@ def fahrzeuglink(v):
     return f"{WEBSEITE}/angebote/{teil(marke)}/{teil(marke + ' ' + v['modelName'] + ' ' + v['title'])}/{nr}/", False
 
 
-def beitragstext(v, runde=0, link=""):
+def beitragstext(v, runde=0, link="", kurz=""):
     d = daten(v)
     f = d["fin"]
     finanz = ""
@@ -316,7 +315,7 @@ def beitragstext(v, runde=0, link=""):
     tags = ["afk_automobile", v["manufacturerName"], v["modelName"], d["art"], "Straubing"]
     tags = ["".join(c for c in t if c.isalnum() or c == "_") for t in tags]
     return "\n\n".join(x for x in [
-        kurztext(v, d, runde),
+        kurz or kurztext(v, d, runde=runde),
         block(zeile(d["ez"], d["km"], d["ps"], d["getriebe"]),
               f"Barpreis: {eur(v['price'])}, {d['steuer']}",
               f"UPE: {eur(d['upe'])} ¹" if d["upe"] else ""),
@@ -351,25 +350,6 @@ PASSEND = """document.querySelectorAll('.name').forEach(e => {
   while (e.scrollWidth > e.clientWidth && g > 24) e.style.fontSize = (--g) + 'px'; })"""
 
 
-def titelbild(v, d, foto):
-    e, f, upe = html.escape, d["fin"], d["upe"]
-    rate = f'<div class="rate">mtl. ca. {de(f["monthlyRate"])},- € ²</div>' if f else ""
-    warnung = '<div style="font-weight:bold;font-size:27px;margin-bottom:10px">Achtung! Kreditaufnahme kostet Geld.</div>' if f else ""
-    streich = (f'<div class="grau" style="font-size:36px;margin-top:14px"><s style="text-decoration-color:#e33">{eur(upe)} ¹</s>'
-               f'<span class="prozent">-{round((1 - v["price"] / upe) * 100)}%</span></div>') if upe else ""
-    wltp = f'<div class="grau" style="font-size:25px;margin-top:14px">{e(d["wltp"])}</div>' if d["wltp"] else ""
-    return f"""<div class="foto"><img src="{foto}">{rate}</div>
-<div class="feld">{warnung}<div class="name" style="font-size:52px">{e(d['name'])}</div>
-<div class="grau name" style="font-size:31px;font-weight:normal;margin-top:8px">{e(zeile(d['ez'], d['km'], d['ps'], d['getriebe']))}</div>
-{streich}<div style="margin-top:8px"><b style="font-size:84px">{eur(v['price'])}</b>
-<span class="grau" style="font-size:27px;margin-left:14px">{e(d['steuer'])}</span></div>{wltp}</div>"""
-
-
-def fotobild(foto):
-    """Nur das Foto: vollständig, ohne Text, auf demselben dunklen Grund wie das Titelbild."""
-    return f'<img src="{foto}" style="width:1080px;height:1350px;object-fit:contain">'
-
-
 def statusbild(v, d, foto):
     """WhatsApp-Status: Beschreibung steht im Bild. Oben und unten bleibt Platz für die WhatsApp-Bedienung."""
     e = html.escape
@@ -386,45 +366,94 @@ def statusbild(v, d, foto):
 <div class="grau" style="font-size:28px">{e(d['steuer'])}</div>{wltp}</div>"""
 
 
-def seite(v, nr, story=False, titel=False):
-    d = daten(v)
-    hoehe = 1920 if story else 1350
-    foto = html.escape(v["images"][nr - 1]["full"])
-    if story:
-        inhalt = statusbild(v, d, foto)
-    elif titel:
-        inhalt = titelbild(v, d, foto)
-    else:
-        inhalt = fotobild(foto)
-    return (f'<!doctype html><meta charset="utf-8"><style>{CSS}body{{height:{hoehe}px}}</style>'
-            f'<body>{inhalt}<script>{PASSEND}</script></body>'), hoehe
+def statusseite(v, nr):
+    inhalt = statusbild(v, daten(v), html.escape(v["images"][nr]["full"]))
+    return f'<!doctype html><meta charset="utf-8"><style>{CSS}body{{height:1920px}}</style><body>{inhalt}<script>{PASSEND}</script></body>'
 
 
-def bilder_erzeugen(v, runde=0):
+def foto_laden(adresse):
+    r = requests.get(adresse, timeout=60)
+    r.raise_for_status()
+    return r.content
+
+
+def aufnehmen(nr, auftraege):
+    """Macht aus HTML-Seiten Bilder. auftraege = [(HTML, Dateiname, Höhe)]"""
     from playwright.sync_api import sync_playwright
     BILDER.mkdir(exist_ok=True)
-    stamm = "".join(c for c in v["internalNumber"] if c.isalnum()) + f"-{int(time.time())}"
-    fotos = [n for n in FOTOS if n <= len(v["images"])]
-    titelfotos = [n for n in TITELFOTOS if n in fotos]
-    titel = titelfotos[runde % len(titelfotos)]
-    fotos.sort(key=lambda n: n != titel)  # Titelfoto nach vorn, Rest bleibt in der Reihenfolge
-    auftraege = [(n, False) for n in fotos] + [(titel, True)]
-    dateien = []
     with sync_playwright() as p:
         browser = p.chromium.launch()
-        for nr, story in auftraege:
-            inhalt, hoehe = seite(v, nr, story, titel=nr == titel)
+        for inhalt, datei, hoehe in auftraege:
             page = browser.new_page(viewport={"width": 1080, "height": hoehe})
             page.set_content(inhalt, wait_until="networkidle", timeout=60000)
+            if "document.body.dataset.fertig" in inhalt:
+                page.wait_for_function("document.body.dataset.fertig === '1'", timeout=30000)
             if not page.evaluate("[...document.images].every(i => i.complete && i.naturalWidth)"):
-                raise Unvollstaendig(f"{v['internalNumber']}: Foto {nr} konnte nicht geladen werden.")
-            datei = BILDER / f"{stamm}-{'status' if story else nr}.jpg"
-            page.screenshot(path=str(datei), type="jpeg", quality=92)
+                raise Unvollstaendig(f"{nr}: Ein Foto konnte nicht geladen werden.")
+            page.screenshot(path=datei, type="jpeg", quality=92)
             page.close()
-            dateien.append(datei.as_posix())
         browser.close()
-    return dateien
 
+
+def bilder_erzeugen(v, zustand, runde=0, ohne=(), nur_titel=False):
+    """Zwei Titelbilder zur Auswahl, vier Folgebilder und das Bild für Story und WhatsApp: (varianten, folgebilder, status)."""
+    d, nr = daten(v), v["internalNumber"]
+    stamm = (BILDER / ("".join(c for c in nr if c.isalnum()) + f"-{int(time.time())}")).as_posix()
+    fotos, weiss = stile.fotos_ordnen(v, foto_laden)
+    varianten, auftraege = [], []
+    for stil, spruch in stile.auswaehlen(v, d, fotos, zustand, runde, ohne):
+        datei = f"{stamm}-{stil}.jpg"
+        auftraege.append((stile.titelbild(stil, spruch, v, d, fotos, weiss), datei, 1350))
+        varianten.append({"stil": stil, "name": stile.STILE[stil][0], "bild": datei, "text": kurztext(v, d, stile.satz(stil, spruch, v, d))})
+    folge, status = [], None
+    if not nur_titel:
+        for n, seite in enumerate(stile.folgebilder(v, d, ausstattung(d), fotos, weiss, runde, [x["stil"] for x in varianten]), 2):
+            folge.append(f"{stamm}-{n}.jpg")
+            auftraege.append((seite, folge[-1], 1350))
+        status = f"{stamm}-status.jpg"
+        auftraege.append((statusseite(v, fotos["front34"]), status, 1920))
+    aufnehmen(nr, auftraege)
+    return varianten, folge, status
+
+
+def variante_waehlen(post, nummer):
+    """Tauscht Titelbild und ersten Absatz. Ein von Hand geänderter Text bleibt, solange die Variante dieselbe ist."""
+    varianten = post.get("varianten") or []
+    if nummer is None or not 0 <= nummer < len(varianten) or nummer == post.get("wahl", 0):
+        return
+    post["wahl"] = nummer
+    post["bilder"][0] = varianten[nummer]["bild"]
+    text_setzen(post, varianten[nummer]["text"])
+
+
+def text_setzen(post, text):
+    """Ersetzt nur den Werbetext oben. Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben unverändert."""
+    neu = {f: text + "\n\n" + post[f].partition("\n\n")[2] for f in ("cap", "fb_text")}
+    if len(neu["cap"]) > 2200:
+        raise RuntimeError("Der Text ist zu lang für Instagram.")
+    post.update(neu)
+    if post.get("varianten"):
+        post["varianten"][post.get("wahl", 0)]["text"] = text
+
+
+def neue_varianten(post, zustand):
+    """Zwei andere Titelbilder zum selben Vorschlag."""
+    if post.get("video") or not post.get("varianten"):
+        raise RuntimeError("Andere Titelbilder gibt es nur für Beiträge mit Bildern.")
+    v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == post["nr"] and verfuegbar(v)), None)
+    if not v or stand(v) != post.get("stand"):
+        raise RuntimeError(f"{post['nr']} ist inzwischen geändert oder nicht mehr verfügbar.")
+    gesehen = post.setdefault("gesehen", [x["stil"] for x in post["varianten"]])
+    varianten, _, _ = bilder_erzeugen(v, zustand, post.get("runde", 0), gesehen, nur_titel=True)
+    if len(varianten) < 2:  # alle einmal gezeigt, also von vorn, nur nicht dieselben zwei noch einmal
+        gesehen[:] = [x["stil"] for x in post["varianten"]]
+        varianten, _, _ = bilder_erzeugen(v, zustand, post.get("runde", 0) + 1, gesehen, nur_titel=True)
+    if not varianten:
+        raise RuntimeError("Für dieses Fahrzeug gibt es keine weiteren Stile.")
+    gesehen += [x["stil"] for x in varianten]
+    post.update(varianten=varianten, wahl=0)
+    post["bilder"][0] = varianten[0]["bild"]
+    text_setzen(post, varianten[0]["text"])
 
 # ---------- Reels ----------
 def github(methode, pfad, server="api", **werte):
@@ -695,12 +724,16 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
     nr = v["internalNumber"]
     if not daten(v)["wltp"] and v.get("mileage", 0) < 10000:
         raise Unvollstaendig(f"{nr}: WLTP-Werte fehlen.")
-    cap = beitragstext(v, runde)
     link, geprueft = fahrzeuglink(v)
-    if len(cap) > 2200:
+    if len(beitragstext(v, runde)) > 2050:  # die Sprüche der Stile sind etwas länger
         raise Unvollstaendig(f"{nr}: Text zu lang.")
-    dateien = bilder_erzeugen(v, runde)
+    varianten, folge, status = bilder_erzeugen(v, zustand, runde)
+    dateien = [varianten[0]["bild"], *folge, status]
     video = reel_bauen(v, runde) if als_reel else None
+    if video:  # ein Reel hat sein eigenes Titelbild
+        varianten = []
+    kurz = varianten[0]["text"] if varianten else ""
+    cap = beitragstext(v, runde, kurz=kurz)
     # Unbeantwortete ältere Fassungen verschwinden erst zusammen mit dieser hier
     vorige = [p for p in zustand["offen"].values() if p["nr"] == nr]
     nachrichten = [n for p in vorige for f in ("nachrichten", "whatsapp") for n in p.get(f, [])]
@@ -723,11 +756,14 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
     # Ein neuer Vorschlag ersetzt ältere, noch offene Vorschläge zum selben Fahrzeug
     zustand["offen"] = {k: p for k, p in zustand["offen"].items() if p["nr"] != nr}
     kennung = str(int(time.time()))
-    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link),
+    zustand["offen"][kennung] = {"nr": nr, "cap": cap, "fb_text": beitragstext(v, runde, link, kurz),
                                 "bilder": dateien[:-1],
                                 "status": dateien[-1], "stand": stand(v), "fotos": len(v["images"]),
                                 "runde": runde, "wiederholung": wiederholung,
                                 "nachrichten": nachrichten, "whatsapp": whatsapp}
+    if varianten:
+        zustand["offen"][kennung].update(varianten=varianten, wahl=0)
+        zustand["stil_verlauf"] = (zustand.get("stil_verlauf", []) + [varianten[0]["stil"]])[-8:]
     if video:
         zustand["offen"][kennung]["video"] = video[1]
     if video and termin:
@@ -990,6 +1026,14 @@ def freigeben(post, kennung, zustand, mit_story):
     zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(),
                                       "fotos": post.get("fotos"),
                                       "runde": post.get("runde", 0)}
+    if post.get("varianten"):  # merken, was gefallen hat, für die nächste Auswahl und den Analysten
+        stil = post["varianten"][post.get("wahl", 0)]["stil"]
+        zustand["gepostet"][media_id]["stil"] = stil
+        zustand["stil_verlauf"] = (zustand.get("stil_verlauf", []) + [stil])[-8:]
+        for x in post["varianten"]:
+            zahlen = zustand.setdefault("stil_wahl", {}).setdefault(x["stil"], [0, 0])
+            zahlen[0] += 1
+            zahlen[1] += x["stil"] == stil
     story = ""
     if mit_story and post.get("status"):
         try:
@@ -1067,6 +1111,19 @@ def scout_lauf(zustand):
             meldung(f"🔎 Der Reichweiten-Bericht hat nicht geklappt: {grund_text(fehler)}")
         except Exception:
             pass
+
+
+def analyst_lauf(zustand):
+    """Tägliche Auswertung für die Stilwahl. Ein Fehler darin darf das Posten nie stören."""
+    rest = naechste_postzeit(zustand)
+    if not facebook_login() or rest is not None and rest < 15 * 60:
+        return
+    try:
+        import analyst
+        if analyst.lauf(zustand, ig, konto):
+            speichern(zustand)
+    except Exception as fehler:
+        print(f"Analyst: {grund_text(fehler)}")
 
 
 def scout_befehl(text, zustand):
@@ -1242,7 +1299,7 @@ def app_zeigen(zustand):
     if not app.aktiv():
         return
     try:
-        import scout
+        import analyst, scout
         sofort = BESTAND["sofort"]
         bilder = {v["internalNumber"]: v["images"][0]["card"] for v in sofort}
 
@@ -1253,7 +1310,8 @@ def app_zeigen(zustand):
         for kennung, p in zustand["offen"].items():
             text, _, rest = p["cap"].partition("\n\n")
             offen.append(grund(p["nr"], p.get("stand") or {}) | {
-                "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant")})
+                "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant"),
+                "varianten": [{f: x[f] for f in ("name", "bild", "text")} for x in p.get("varianten") or []], "wahl": p.get("wahl", 0)})
         online = [grund(p["nr"], p.get("stand") or {}) | {"id": m, "link": p.get("link", ""), "datum": p.get("datum", ""),
                                                            "facebook": p.get("facebook") or ("folgt" if m in zustand["facebook_offen"] else "")}
                   for m, p in zustand["gepostet"].items() if m not in zustand["loeschen"]]
@@ -1267,6 +1325,7 @@ def app_zeigen(zustand):
                       "name": daten(v)["name"], "foto": v["images"][0]["card"]} for t, z, r, v, p in plan_eintraege(sofort, zustand)],
             "fahrzeuge": [{"nr": v["internalNumber"], "name": daten(v)["name"], "preis": eur(v["price"]), "foto": v["images"][0]["card"]}
                           for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)],
+            "analyst": analyst.fuer_app(zustand),
             "konten": list(s["konten"]), "ideen": [scout.IDEEN[i][1] for i in s["ideen"][-3:]],
             "skripte": [{"titel": i[1], "hook": i[2], "wer": scout.DREHBUECHER[i[1]][0], "szenen": scout.DREHBUECHER[i[1]][1],
                          "text": scout.DREHBUECHER[i[1]][2]} for i in scout.IDEEN if i[1] in scout.DREHBUECHER]})
@@ -1277,11 +1336,16 @@ def app_zeigen(zustand):
 def app_auftrag(a, zustand):
     """Führt einen Auftrag aus der App aus. Meldet einen Text zurück oder None, wenn schon eine Meldung kam."""
     art, kennung, nr = a.get("art"), str(a.get("ziel") or ""), str(a.get("nr") or "")
-    if art in ("posten", "planen", "ablehnen", "text", "raus"):
+    if art in ("posten", "planen", "ablehnen", "text", "raus", "stile"):
         post = zustand["offen"].get(kennung)
         if not post:
             raise RuntimeError("Diesen Vorschlag gibt es nicht mehr. Vielleicht hat ihn schon jemand erledigt.")
-        if art == "posten":
+        if art in ("posten", "planen", "text"):
+            variante_waehlen(post, a["variante"] if isinstance(a.get("variante"), int) else None)
+        if art == "stile":
+            neue_varianten(post, zustand)
+            return "Zwei andere Titelbilder sind da."
+        elif art == "posten":
             post.pop("geplant", None)
             freigeben(post, kennung, zustand, a.get("story") is not False)
             if kennung in zustand["offen"]:
@@ -1301,10 +1365,7 @@ def app_auftrag(a, zustand):
             text = "\n".join(z.strip() for z in str(a.get("text") or "").splitlines() if z.strip())
             if not text:
                 raise RuntimeError("Der Text ist leer.")
-            neu = {f: text + "\n\n" + post[f].partition("\n\n")[2] for f in ("cap", "fb_text")}
-            if len(neu["cap"]) > 2200:
-                raise RuntimeError("Der Text ist zu lang für Instagram.")
-            post.update(neu)
+            text_setzen(post, text)
             return "Der Text ist übernommen."
     elif art == "fahrzeug":
         if not re.fullmatch(r"S\.\d{4,6}", nr):
@@ -1466,6 +1527,7 @@ def main():
         neu = aenderung_vorschlagen(sofort, zustand) or tagesvorschlag(sofort, zustand)
     speichern(zustand)
     scout_lauf(zustand)
+    analyst_lauf(zustand)
     auf_antwort_warten(zustand, neu or da)
     videos_aufraeumen(zustand)
     speichern(zustand)
