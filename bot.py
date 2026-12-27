@@ -555,8 +555,8 @@ def video_laden(url):
 
 
 def videos_aufraeumen(zustand):
-    """Löscht abgelegte Reels, die zu keinem offenen Vorschlag mehr gehören."""
-    gebraucht = {p.get("video") for p in [*zustand["offen"].values(), *zustand["facebook_offen"].values()]}
+    """Löscht abgelegte Reels, die weder zu einem offenen Vorschlag noch ins Archiv gehören."""
+    gebraucht = {p.get("video") for p in [*zustand["offen"].values(), *archiv(zustand).values(), *zustand["facebook_offen"].values()]}
     try:
         for a in (github("GET", "releases/tags/reels") or {}).get("assets", []):
             if a["browser_download_url"] not in gebraucht:
@@ -797,6 +797,11 @@ def verfuegbare():
     return {v["internalNumber"]: v for v in alle_fahrzeuge() if verfuegbar(v)}
 
 
+def archiv(zustand):
+    """Vorschläge, die jemand für später aufgehoben hat. Von allein postet der Bot daraus nichts."""
+    return zustand.setdefault("archiv", {})
+
+
 def unveraendert(post, aktuell):
     """Sind alle Autos eines Beitrags noch da und stimmen die Angaben noch?"""
     autos = [aktuell.get(nr) for nr in post.get("nrn") or [post["nr"]]]
@@ -869,7 +874,7 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
 def vergleich_moeglich(sofort, zustand, verlauf=None, tag=None):
     """Mögliche Duelle und Vergleiche, der beste zuerst. Nur Autos mit Verbrauchswerten und Finanzierungsbeispiel."""
     autos = [v for v in sofort if daten(v)["wltp"] and daten(v)["fin"]]
-    gesperrt = set(zustand["abgelehnt"]) | {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]}
+    gesperrt = set(zustand["abgelehnt"]) | {p["nr"] for p in [*zustand["offen"].values(), *archiv(zustand).values(), *zustand["gepostet"].values()]}
     return vergleich.kandidaten(autos, zustand.get("vergleiche", []) if verlauf is None else verlauf, gesperrt,
                                 datetime.fromisoformat(tag or heute_datum()).date())
 
@@ -891,6 +896,11 @@ def vergleich_vorschlagen(sofort, zustand):
             zustand["abgelehnt"].append(vergleich.name(k))
             return False
         k = k | {"autos": k["autos"][:-1]}
+    vergleich_bauen(k, zustand)
+    return True
+
+
+def vergleich_bauen(k, zustand):
     autos, nr = k["autos"], vergleich.name(k)
     varianten, folge, status = vergleich_bilder(k)
     kurz, links = varianten[0]["text"], [fahrzeuglink(v)[0] for v in autos]
@@ -911,7 +921,35 @@ def vergleich_vorschlagen(sofort, zustand):
         {"nrn": [v["internalNumber"] for v in autos], "art": k["art"], "tag": heute_datum()}])[-20:]
     app.melden(f"{vergleichsname(autos)} wartet auf deine Freigabe.", "Neuer Vorschlag")
     merken(nachrichten, meldung(f"{vergleichsname(autos)} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.", zustand, leise=True))
-    return True
+
+
+def aus_archiv(kennung, zustand):
+    """Holt einen aufgehobenen Beitrag zurück. False heißt: Die Angaben waren veraltet, eine neue Fassung wartet auf Freigabe."""
+    post = archiv(zustand)[kennung]
+    nr, nrn = post["nr"], post.get("nrn")
+    if any(p["nr"] == nr for p in zustand["offen"].values()):
+        raise RuntimeError(f"Zu {nr} ist schon ein Vorschlag offen.")
+    aktuell = verfuegbare()
+    if fehlt := [n for n in nrn or [nr] if n not in aktuell]:
+        raise RuntimeError(f"{' und '.join(fehlt)} ist gerade nicht verfügbar. Der Beitrag bleibt im Archiv.")
+    autos = sorted((aktuell[n] for n in nrn or [nr]), key=lambda v: v["price"])
+    neue_fotos = not nrn and len(autos[0]["images"]) - (post.get("fotos") or len(autos[0]["images"])) >= NEUE_FOTOS
+    if unveraendert(post, aktuell) and not neue_fotos:
+        zustand["offen"][kennung] = archiv(zustand).pop(kennung)
+        return True
+    if nrn:  # nach einer Preisänderung kann der Anlass falsch sein, zum Beispiel „unter 20.000 €“
+        k = post["vergleich"] | {"autos": autos}
+        if k["art"] in vergleich.DUELLE:
+            k["art"] = (vergleich.paar(*autos) or [None])[0]
+        elif k.get("x") and autos[-1]["price"] >= int(k["x"].replace(".", "")):
+            k["art"] = None
+        if not k["art"] or len(vergleichstext(autos, "x" * 130)) > 2200:
+            raise RuntimeError("Die Preise haben sich geändert, die Autos passen so nicht mehr zusammen. Der Beitrag bleibt im Archiv.")
+        vergleich_bauen(k, zustand)
+    else:
+        vorschlagen(autos[0], zustand, runde=post.get("runde", 0), wiederholung=post.get("wiederholung", False), als_reel=bool(post.get("video")))
+    del archiv(zustand)[kennung]
+    return False
 
 
 def loeschen_anbieten(zustand, media_id, post, text):
@@ -941,6 +979,12 @@ def vergleich_pruefen(kennung, post, aktuell, zustand):
 def verkauft_melden(alle, zustand):
     """Meldet gepostete oder vorgeschlagene Fahrzeuge, die zwei Läufe hintereinander nicht mehr verfügbar sind."""
     online = {v["internalNumber"]: v for v in alle}
+    for kennung, post in list(archiv(zustand).items()):  # nur reserviert zählt hier nicht, das Auto kann wiederkommen
+        fehlt = [n for n in post.get("nrn") or [post["nr"]] if n not in online]
+        post["weg"] = post.get("weg", 0) + 1 if fehlt else 0
+        if post["weg"] >= 2:
+            del archiv(zustand)[kennung]
+            meldung(f"{' und '.join(fehlt)} steht nicht mehr auf der Webseite. Der aufgehobene Beitrag ist aus dem Archiv entfernt.", zustand)
     for kennung, post in [*zustand["offen"].items(), *zustand["gepostet"].items()]:
         nr = post["nr"]
         if post.get("nrn"):
@@ -998,7 +1042,7 @@ def aenderung_vorschlagen(sofort, zustand):
 
 def neue_fahrzeuge(sofort, zustand):
     """Noch nie gepostete Fahrzeuge, die neuesten zuerst."""
-    erledigt = {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
+    erledigt = {p["nr"] for p in [*zustand["offen"].values(), *archiv(zustand).values(), *zustand["gepostet"].values()]} | set(zustand["abgelehnt"])
     return [v for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)
             if v["internalNumber"] not in erledigt and zustand["zurueckgestellt"].get(v["internalNumber"]) != stand(v)]
 
@@ -1012,7 +1056,7 @@ def reihenfolge(sofort, zustand, tag, zeit, als_reel=False):
     Normal kommen Neuzugänge zuerst. Die Plätze aus FUER_ALTE gehören Fahrzeugen mit langer Standzeit,
     damit sie auch bei vielen Neuzugängen drankommen."""
     aktuell = {v["internalNumber"]: v for v in sofort}
-    offen = {p["nr"] for p in zustand["offen"].values()}
+    offen = {p["nr"] for p in [*zustand["offen"].values(), *archiv(zustand).values()]}
     neue = neue_fahrzeuge(sofort, zustand)
     alte = [aktuell[p["nr"]] | {"beitrag": p} for p in sorted(zustand["gepostet"].values(), key=lambda p: p["datum"])
             if p["nr"] in aktuell and p["nr"] not in offen and tage_seit(p["datum"], tag) >= WIEDERHOLEN
@@ -1248,7 +1292,7 @@ def grund_text(fehler):
     return str(fehler) if isinstance(fehler, RuntimeError) else type(fehler).__name__
 
 
-def ablehnen(post, kennung, zustand):
+def ablehnen(post, kennung, zustand, aufheben=False):
     nr = post["nr"]
     del zustand["offen"][kennung]
     schon_online = [p for p in zustand["gepostet"].values() if p["nr"] == nr]
@@ -1256,9 +1300,13 @@ def ablehnen(post, kennung, zustand):
         p["stand"], p["fotos"] = post.get("stand"), post.get("fotos")
         if post.get("wiederholung"):  # erst nach der nächsten Frist wieder fragen
             p["datum"] = heute_datum()
-    if not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
+    if aufheben:
+        post.pop("geplant", None)
+        post["weg"] = 0
+        archiv(zustand)[kennung] = post
+    elif not schon_online and zustand.get("instagram_ok"):  # vor dem Start zählt Ablehnen nur als Test
         zustand["abgelehnt"].append(nr)
-    meldung(f"{nr} abgelehnt.", zustand)
+    meldung(f"{nr} liegt jetzt im Archiv. Du findest ihn in der App unter Plan." if aufheben else f"{nr} abgelehnt.", zustand)
     chat_aufraeumen(post, auch_whatsapp=True)
 
 
@@ -1494,12 +1542,14 @@ def app_zeigen(zustand):
         def grund(nr, stand_):
             return {"nr": nr, "name": (stand_.get("Bezeichnung") or nr).split(" | ")[0], "preis": stand_.get("Preis", ""), "foto": bilder.get(nr.split(" + ")[0], "")}
 
-        offen = []
-        for kennung, p in zustand["offen"].items():
+        def karte(kennung, p):
             text, _, rest = p["cap"].partition("\n\n")
-            offen.append(grund(p["nr"], p.get("stand") or {}) | {
+            return grund(p["nr"], p.get("stand") or {}) | {
                 "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant"),
-                "varianten": [{f: x[f] for f in ("name", "bild", "text")} for x in p.get("varianten") or []], "wahl": p.get("wahl", 0)})
+                "varianten": [{f: x[f] for f in ("name", "bild", "text")} for x in p.get("varianten") or []], "wahl": p.get("wahl", 0)}
+
+        offen = [karte(i, p) for i, p in zustand["offen"].items()]
+        aufgehoben = [karte(i, p) | {"da": all(n in bilder for n in p.get("nrn") or [p["nr"]])} for i, p in archiv(zustand).items()]
         online = [grund(p["nr"], p.get("stand") or {}) | {"id": m, "link": p.get("link", ""), "datum": p.get("datum", ""),
                                                            "facebook": p.get("facebook") or ("folgt" if m in zustand["facebook_offen"] else "")}
                   for m, p in zustand["gepostet"].items() if m not in zustand["loeschen"]]
@@ -1507,7 +1557,7 @@ def app_zeigen(zustand):
         app.veroeffentlichen({
             "repo": env("GITHUB_REPOSITORY"), "zweig": env("GITHUB_REF_NAME"),
             "verbunden": bool(zustand.get("instagram_ok")), "loeschbar": facebook_login(),
-            "offen": offen, "online": online,
+            "offen": offen, "archiv": aufgehoben, "online": online,
             "alte": [{"id": m, "nr": p["nr"], "link": p.get("link", "")} for m, p in zustand["loeschen"].items()],
             "plan": [{"tag": t.date().isoformat(), "stunde": z, "reel": r, "neu": not p, "vergleich": "autos" in v,
                       **dict(zip(("name", "nr", "foto"), plan_name(v)))} for t, z, r, v, p in plan_eintraege(sofort, zustand)],
@@ -1524,7 +1574,19 @@ def app_zeigen(zustand):
 def app_auftrag(a, zustand):
     """Führt einen Auftrag aus der App aus. Meldet einen Text zurück oder None, wenn schon eine Meldung kam."""
     art, kennung, nr = a.get("art"), str(a.get("ziel") or ""), str(a.get("nr") or "")
-    if art in ("posten", "planen", "ablehnen", "text", "raus", "stile"):
+    if kennung in archiv(zustand) and art in ("posten", "planen", "holen", "archiv_weg"):
+        if art == "archiv_weg":
+            nr = archiv(zustand).pop(kennung)["nr"]
+            if nr not in zustand["abgelehnt"] and not any(p["nr"] == nr for p in zustand["gepostet"].values()):
+                zustand["abgelehnt"].append(nr)
+            return f"{nr} ist ganz abgelehnt."
+        if not aus_archiv(kennung, zustand):
+            return "Die Angaben haben sich inzwischen geändert. Die neue Fassung wartet bei deinen Vorschlägen auf Freigabe."
+        if art == "holen":
+            return "Der Beitrag steht wieder bei deinen Vorschlägen."
+    if art in ("holen", "archiv_weg"):
+        raise RuntimeError("Dieser Beitrag liegt nicht mehr im Archiv.")
+    if art in ("posten", "planen", "ablehnen", "archivieren", "text", "raus", "stile"):
         post = zustand["offen"].get(kennung)
         if not post:
             raise RuntimeError("Diesen Vorschlag gibt es nicht mehr. Vielleicht hat ihn schon jemand erledigt.")
@@ -1538,8 +1600,8 @@ def app_auftrag(a, zustand):
             freigeben(post, kennung, zustand, a.get("story") is not False)
             if kennung in zustand["offen"]:
                 raise RuntimeError("Der Beitrag ist noch nicht online.")
-        elif art == "ablehnen":
-            ablehnen(post, kennung, zustand)
+        elif art in ("ablehnen", "archivieren"):
+            ablehnen(post, kennung, zustand, aufheben=art == "archivieren")
         elif art == "raus":
             post.pop("geplant", None)
             meldung(f"{post['nr']} ist aus dem Plan genommen und wartet wieder auf Freigabe.", zustand)
