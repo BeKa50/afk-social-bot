@@ -8,16 +8,20 @@ on:
       fahrzeugnummer:
         description: "Fahrzeugnummer oder „Reel S.21014“ (leer = nur prüfen)"
         required: false
+  issue_comment:                # Auftrag aus der AFK App
+    types: [created]
 
 permissions:
   contents: write
-
-concurrency:
-  group: afk-bot
-  cancel-in-progress: false
+  issues: write                 # Briefkasten der AFK App
 
 jobs:
   bot:
+    # Kommentare zählen nur, wenn sie vom Besitzer kommen und aus der App stammen
+    if: github.event_name != 'issue_comment' || (github.event.comment.user.login == github.repository_owner && startsWith(github.event.comment.body, 'afk1:'))
+    concurrency:
+      group: afk-bot
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 130
     steps:
@@ -27,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install requests playwright numpy pillow opencv-python-headless onnxruntime imageio-ffmpeg && playwright install --with-deps chromium
+      - run: pip install requests cryptography playwright numpy pillow opencv-python-headless onnxruntime imageio-ffmpeg && playwright install --with-deps chromium
       - name: Git einrichten
         run: |
           git config user.name "afk-bot"
@@ -36,6 +40,7 @@ jobs:
         env:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          APP_ZUGANG: ${{ secrets.APP_ZUGANG }}   # Schlüssel der AFK App, leer = App aus
           INSTAGRAM_TOKEN: ${{ secrets.INSTAGRAM_TOKEN }}
           GITHUB_TOKEN: ${{ github.token }}   # legt fertige Reels bis zur Freigabe ab
           FAHRZEUGNUMMER: ${{ inputs.fahrzeugnummer }}
