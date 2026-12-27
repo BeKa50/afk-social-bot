@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import requests
 import app_anbindung as app
 import stile
+import vergleich
 
 API = ("https://api.x.aks-prod.audaris.net/v1/clients/1927/website-vehicles"
        "?website=62e12435396dabc9d706cf9f")
@@ -26,6 +27,7 @@ VORLAUF = 75 * 60                 # so lange vor einer Postzeit bleibt ein Lauf 
 WIEDERHOLEN = 14                  # so viele Tage liegen mindestens zwischen zwei Beiträgen zum selben Fahrzeug
 REEL_TAGE = [1, 3, 6]             # Di, Do und So ist der letzte Vorschlag des Tages ein Reel statt eines Bilderbeitrags
 REEL_FOTOS = 25                   # Fahrzeuge mit weniger Fotos kommen an diesen Plätzen erst zuletzt dran
+VERGLEICH_TAGE = [0, 2, 5]        # Mo, Mi und Sa ist der letzte Vorschlag des Tages ein Duell oder Vergleich mehrerer Autos
 MAX_OFFEN = 4                     # so viele Vorschläge dürfen höchstens unbeantwortet sein
 WARTEN = 15 * 60                  # so lange reagiert der Bot nach einem Vorschlag sofort (Sekunden)
 PLANEN = "⏰ "                    # Beispiel: „⏰ Heute 19 Uhr · S.21085“
@@ -329,6 +331,37 @@ def beitragstext(v, runde=0, link="", kurz=""):
     ] if x)
 
 
+def vergleichstext(autos, kurz, links=()):
+    """Beitragstext für mehrere Autos. Jedes Auto behält sein eigenes Finanzierungsbeispiel, Gleiches steht nur einmal da."""
+    alle = [daten(v) for v in autos]
+    def teile(f):
+        return [("Laufzeit", f"Laufzeit {f['paybackPeriod']} Monate"), ("Soll", f"gebundener Sollzins p. a. {de(f['nominalPercentageRate'], 2)} %"),
+                ("Eff", f"effektiver Jahreszins {de(f['annualPercentageRate'], 2)} %")]
+    gemeinsam = [t for t in teile(alle[0]["fin"]) if all(t in teile(d["fin"]) for d in alle)]
+    infos = {}
+    for v, d in zip(autos, alle):
+        infos.setdefault(d["fin"]["infoHTML"].strip(), []).append(v["internalNumber"])
+    beispiele = []
+    for v, d in zip(autos, alle):
+        f = d["fin"]
+        beispiele.append(f"{v['internalNumber']} {vergleich.modell(v)}: " + zeile(
+            f"monatliche Rate {de(f['monthlyRate'], 2)} €", *[t for k, t in teile(f) if (k, t) not in gemeinsam],
+            f"Anzahlung {de(f.get('initialPayment') or 0, 2)} €", f"Nettodarlehensbetrag {de(f['netCreditSum'], 2)} €",
+            f"Schlussrate {de(f['finalPayment'], 2)} €" if f.get("finalPayment") else "", f"Gesamtbetrag {de(f['grossCreditSum'], 2)} €"))
+    tags = ["afk_automobile", *[v["manufacturerName"] for v in autos], *[v["modelName"] for v in autos], "Straubing"]
+    tags = ["".join(c for c in t if c.isalnum() or c == "_") for t in tags]
+    return "\n\n".join([
+        kurz,
+        *[block(f"▸ {d['name']}, Nr. {v['internalNumber']}", zeile(d["ez"], d["km"], d["ps"], d["getriebe"]),
+                f"Barpreis: {eur(v['price'])}, {d['steuer']}", d["wltp"], links[i] if links else "")
+          for i, (v, d) in enumerate(zip(autos, alle))],
+        "Infos und Probefahrt: www.afkonline.de",
+        " ".join(dict.fromkeys("#" + t for t in tags if t)),
+        block("² Finanzierungsbeispiele" + (", jeweils " + zeile(*[t for _, t in gemeinsam]) if gemeinsam else "") + ":", *beispiele),
+        block(*[(f"{', '.join(nrn)}: " if len(infos) > 1 else "") + info for info, nrn in infos.items()],
+              "Achtung! Kreditaufnahme kostet Geld.")])
+
+
 # ---------- Bilder ----------
 DUNKEL = "#16181b"
 CSS = f"""*{{box-sizing:border-box}}
@@ -416,6 +449,31 @@ def bilder_erzeugen(v, zustand, runde=0, ohne=(), nur_titel=False):
     return varianten, folge, status
 
 
+def bildstamm(nr):
+    return (BILDER / ("".join(c for c in nr if c.isalnum()) + f"-{int(time.time())}")).as_posix()
+
+
+def vergleich_bilder(k, runde=0, nur_titel=False):
+    """Wie bilder_erzeugen, nur für mehrere Autos."""
+    autos, stamm = k["autos"], bildstamm(vergleich.name(k))
+    alle = [daten(v) for v in autos]
+    fotos = [stile.fotos_ordnen(v, foto_laden) for v in autos]
+    varianten, auftraege, folge, status = [], [], [], None
+    for i, (stil, zeilen, satz) in enumerate(vergleich.varianten(k, runde)):
+        datei = f"{stamm}-{stil}{i}.jpg"
+        auftraege.append((vergleich.titelbild(stil, zeilen, k, alle, fotos, runde), datei, 1350))
+        varianten.append({"stil": stil, "name": vergleich.NAMEN[stil], "bild": datei, "text": satz})
+        if not i and not nur_titel:
+            status = f"{stamm}-status.jpg"
+            auftraege.append((vergleich.statusbild(stil, zeilen, k, alle, fotos, runde), status, 1920))
+    if not nur_titel:
+        for n, seite in enumerate(vergleich.folgebilder(k, alle, [ausstattung(d) for d in alle], fotos, runde), 2):
+            folge.append(f"{stamm}-{n}.jpg")
+            auftraege.append((seite, folge[-1], 1350))
+    aufnehmen(vergleich.name(k), auftraege)
+    return varianten, folge, status
+
+
 def variante_waehlen(post, nummer):
     """Tauscht Titelbild und ersten Absatz. Ein von Hand geänderter Text bleibt, solange die Variante dieselbe ist."""
     varianten = post.get("varianten") or []
@@ -440,9 +498,18 @@ def neue_varianten(post, zustand):
     """Zwei andere Titelbilder zum selben Vorschlag."""
     if post.get("video") or not post.get("varianten"):
         raise RuntimeError("Andere Titelbilder gibt es nur für Beiträge mit Bildern.")
-    v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == post["nr"] and verfuegbar(v)), None)
-    if not v or stand(v) != post.get("stand"):
+    aktuell = verfuegbare()
+    if not unveraendert(post, aktuell):
         raise RuntimeError(f"{post['nr']} ist inzwischen geändert oder nicht mehr verfügbar.")
+    if post.get("nrn"):
+        post["runde"] = post.get("runde", 0) + 1
+        k = post["vergleich"] | {"autos": [aktuell[nr] for nr in post["nrn"]]}
+        varianten, _, _ = vergleich_bilder(k, post["runde"], nur_titel=True)
+        post.update(varianten=varianten, wahl=0)
+        post["bilder"][0] = varianten[0]["bild"]
+        text_setzen(post, varianten[0]["text"])
+        return
+    v = aktuell[post["nr"]]
     gesehen = post.setdefault("gesehen", [x["stil"] for x in post["varianten"]])
     varianten, _, _ = bilder_erzeugen(v, zustand, post.get("runde", 0), gesehen, nur_titel=True)
     if len(varianten) < 2:  # alle einmal gezeigt, also von vorn, nur nicht dieselben zwei noch einmal
@@ -642,8 +709,7 @@ def facebook_nachholen(zustand, aktuell):
     """Holt Facebook-Beiträge nach, die Meta abgelehnt hat (höchstens drei Versuche)."""
     for media_id, post in list(zustand["facebook_offen"].items()):
         nr, online = post["nr"], zustand["gepostet"].get(media_id)
-        v = aktuell.get(nr)
-        if not online or not v or stand(v) != online.get("stand"):  # verkauft, geändert oder ersetzt
+        if not online or not unveraendert(online, aktuell):  # verkauft, geändert oder ersetzt
             del zustand["facebook_offen"][media_id]
             continue
         try:
@@ -714,6 +780,28 @@ def stand(v):
     }
 
 
+def vergleichsstand(autos):
+    """Nur Angaben, die im Vergleich auch zu sehen sind. Eine neue Beschreibung macht ihn nicht ungültig."""
+    sichtbar = ("Bezeichnung", "Preis", "Finanzierung", "Erstzulassung", "Kilometerstand", "Leistung", "Getriebe", "Besteuerung", "Verbrauch")
+    return {"Bezeichnung": vergleichsname(autos), "Preis": f"ab {eur(min(v['price'] for v in autos))}",
+            "Autos": {v["internalNumber"]: {f: w for f, w in stand(v).items() if f in sichtbar} for v in autos}}
+
+
+def vergleichsname(autos):
+    namen = [vergleich.modell(v) for v in autos]
+    return (f"Duell: {' oder '.join(namen)}" if len(set(namen)) == 2 else f"Duell: zweimal {namen[0]}") if len(namen) == 2 else f"Vergleich: {', '.join(namen)}"
+
+
+def verfuegbare():
+    return {v["internalNumber"]: v for v in alle_fahrzeuge() if verfuegbar(v)}
+
+
+def unveraendert(post, aktuell):
+    """Sind alle Autos eines Beitrags noch da und stimmen die Angaben noch?"""
+    autos = [aktuell.get(nr) for nr in post.get("nrn") or [post["nr"]]]
+    return all(autos) and (vergleichsstand(autos) if post.get("nrn") else stand(autos[0])) == post.get("stand")
+
+
 def unterschiede(alt, neu):
     return [f"{k} wurde geändert" if k in ("Beschreibung", "Ausstattung")
             else f"{k}: {alt.get(k) or 'ohne Angabe'} → {neu[k] or 'ohne Angabe'}"
@@ -777,6 +865,54 @@ def vorschlagen(v, zustand, hinweis="", runde=0, wiederholung=False, als_reel=Fa
             "reagiere ich sofort, danach beim nächsten Lauf, meist innerhalb einer Stunde.)", zustand, leise=True))
 
 
+def vergleich_moeglich(sofort, zustand, verlauf=None, tag=None):
+    """Mögliche Duelle und Vergleiche, der beste zuerst. Nur Autos mit Verbrauchswerten und Finanzierungsbeispiel."""
+    autos = [v for v in sofort if daten(v)["wltp"] and daten(v)["fin"]]
+    gesperrt = set(zustand["abgelehnt"]) | {p["nr"] for p in [*zustand["offen"].values(), *zustand["gepostet"].values()]}
+    return vergleich.kandidaten(autos, zustand.get("vergleiche", []) if verlauf is None else verlauf, gesperrt,
+                                datetime.fromisoformat(tag or heute_datum()).date())
+
+
+def vergleich_dran(wochentag, zeiten, zeit, zustand):
+    """Mo, Mi und Sa. Läuft so etwas laut Analyst schlecht, fällt der Montag weg."""
+    tage = VERGLEICH_TAGE[1:] if zustand.get("analyst", {}).get("gewichte", {}).get("vergleich", 1) < .8 else VERGLEICH_TAGE
+    return wochentag in tage and zeit == zeiten[-1]
+
+
+def vergleich_vorschlagen(sofort, zustand):
+    """Schlägt den besten Vergleich vor und meldet zurück, ob es einen gab."""
+    k = next(iter(vergleich_moeglich(sofort, zustand)), None)
+    if not k:
+        return False
+    # Instagram erlaubt 2.200 Zeichen. Passt eine Gruppe nicht hinein, fällt das jeweils letzte Auto weg.
+    while len(vergleichstext(k["autos"], "x" * 130)) > 2200:
+        if len(k["autos"]) == 2:
+            zustand["abgelehnt"].append(vergleich.name(k))
+            return False
+        k = k | {"autos": k["autos"][:-1]}
+    autos, nr = k["autos"], vergleich.name(k)
+    varianten, folge, status = vergleich_bilder(k)
+    kurz, links = varianten[0]["text"], [fahrzeuglink(v)[0] for v in autos]
+    cap, nachrichten, whatsapp = vergleichstext(autos, kurz), [], []
+    for datei in [varianten[0]["bild"], *folge]:
+        with open(datei, "rb") as f:
+            merken(nachrichten, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}))
+    merken(nachrichten, meldung(cap, leise=True))
+    app_whatsapp(nr, vergleichsname(autos), status, WEBSEITE, True)
+    with open(status, "rb") as f:
+        merken(whatsapp, tg("sendPhoto", chat_id=env("TELEGRAM_CHAT_ID"), files={"photo": f}, caption=WEBSEITE))
+    kennung = str(int(time.time()))
+    zustand["offen"][kennung] = {"nr": nr, "nrn": [v["internalNumber"] for v in autos], "vergleich": {f: w for f, w in k.items() if f != "autos"},
+                                "cap": cap, "fb_text": vergleichstext(autos, kurz, links), "bilder": [varianten[0]["bild"], *folge],
+                                "status": status, "stand": vergleichsstand(autos), "runde": 0, "varianten": varianten, "wahl": 0,
+                                "nachrichten": nachrichten, "whatsapp": whatsapp}
+    zustand["vergleiche"] = (zustand.get("vergleiche", []) + [
+        {"nrn": [v["internalNumber"] for v in autos], "art": k["art"], "tag": heute_datum()}])[-20:]
+    app.melden(f"{vergleichsname(autos)} wartet auf deine Freigabe.", "Neuer Vorschlag")
+    merken(nachrichten, meldung(f"{vergleichsname(autos)} posten? Mit ⏰ geht es zur besten Uhrzeit online, mit ✅ sofort.", zustand, leise=True))
+    return True
+
+
 def loeschen_anbieten(zustand, media_id, post, text):
     zustand["loeschen"][media_id] = {"nr": post["nr"], "link": post.get("link", ""), "facebook": post.get("facebook")}
     meldung(text + (" Soll ich ihn löschen?" if facebook_login() else " Bitte lösche ihn in Instagram.") +
@@ -784,11 +920,31 @@ def loeschen_anbieten(zustand, media_id, post, text):
 
 
 # ---------- Verkauft, geändert, nächstes Fahrzeug ----------
+def vergleich_pruefen(kennung, post, aktuell, zustand):
+    """Ein Vergleich gilt nur, solange alle Autos da sind und ihre Preise stimmen."""
+    fehlt = [nr for nr in post["nrn"] if nr not in aktuell]
+    if not fehlt and unveraendert(post, aktuell):
+        post.pop("weg", None)
+        return
+    post["weg"] = post.get("weg", 0) + 1
+    if post["weg"] != 2:
+        return
+    grund = f"{' und '.join(fehlt)} ist nicht mehr verfügbar" if fehlt else "Preis oder Angaben haben sich geändert"
+    if kennung in zustand["offen"]:
+        del zustand["offen"][kennung]
+        meldung(f"{post['stand']['Bezeichnung']}: {grund}. Der Vorschlag ist zurückgezogen.", zustand)
+    else:
+        loeschen_anbieten(zustand, kennung, post, f"🏁 {post['stand']['Bezeichnung']}: {grund}.\nDer Beitrag ist noch online.")
+
+
 def verkauft_melden(alle, zustand):
     """Meldet gepostete oder vorgeschlagene Fahrzeuge, die zwei Läufe hintereinander nicht mehr verfügbar sind."""
     online = {v["internalNumber"]: v for v in alle}
     for kennung, post in [*zustand["offen"].items(), *zustand["gepostet"].items()]:
         nr = post["nr"]
+        if post.get("nrn"):
+            vergleich_pruefen(kennung, post, {n: v for n, v in online.items() if verfuegbar(v)}, zustand)
+            continue
         v = online.get(nr)
         if v and verfuegbar(v):
             post.pop("weg", None)
@@ -872,7 +1028,7 @@ def reihenfolge(sofort, zustand, tag, zeit, als_reel=False):
 
 def postzeiten(wochentag, neue):
     """Postzeiten eines Tages, je nachdem wie viele Fahrzeuge noch nie gepostet wurden."""
-    if not neue and wochentag in PAUSE_OHNE_NEUE:
+    if not neue and wochentag in PAUSE_OHNE_NEUE and wochentag not in VERGLEICH_TAGE:
         return []
     return sorted(WOCHE[wochentag][:2 if neue >= VIELE_NEUE else 1])
 
@@ -893,6 +1049,9 @@ def tagesvorschlag(sofort, zustand):
         return False
     zeit = zeiten[zustand["tag"]["anzahl"]]
     als_reel = reel_dran(jetzt().weekday(), zeiten, zeit)
+    if vergleich_dran(jetzt().weekday(), zeiten, zeit, zustand) and vergleich_vorschlagen(sofort, zustand):
+        zustand["tag"]["anzahl"] += 1
+        return True
     for v, post in reihenfolge(sofort, zustand, heute_datum(), zeit, als_reel):
         nr = v["internalNumber"]
         if not post:
@@ -926,9 +1085,9 @@ def wochenplan(sofort, zustand):
 
 
 def plan_eintraege(sofort, zustand):
-    """Was in den nächsten sieben Tagen voraussichtlich vorgeschlagen wird: (Tag, Stunde, als Reel, Fahrzeug, letzter Beitrag)."""
+    """Was in den nächsten sieben Tagen voraussichtlich vorgeschlagen wird: (Tag, Stunde, als Reel, Fahrzeug oder Vergleich, letzter Beitrag)."""
     heute = datetime.fromisoformat(heute_datum())
-    dran, eintraege = set(), []
+    dran, eintraege, verlauf = set(), [], list(zustand.get("vergleiche", []))
     rest = len(neue_fahrzeuge(sofort, zustand))
     for i in range(7):
         tag = heute + timedelta(days=i)
@@ -940,6 +1099,11 @@ def plan_eintraege(sofort, zustand):
             if not i and zeit <= jetzt().hour:
                 continue
             als_reel = reel_dran(tag.weekday(), zeiten, zeit)
+            k = vergleich_dran(tag.weekday(), zeiten, zeit, zustand) and next(iter(vergleich_moeglich(sofort, zustand, verlauf, tag.date().isoformat())), None)
+            if k:
+                verlauf.append({"nrn": [v["internalNumber"] for v in k["autos"]], "art": k["art"], "tag": tag.date().isoformat()})
+                eintraege.append((tag, zeit, False, k, None))
+                continue
             v, post = next((p for p in reihenfolge(sofort, zustand, tag.date().isoformat(), zeit, als_reel)
                             if p[0]["internalNumber"] not in dran), (None, None))
             if v:
@@ -949,14 +1113,21 @@ def plan_eintraege(sofort, zustand):
     return eintraege
 
 
+def plan_name(v):
+    """(Name, Nummer, Foto) eines Eintrags im Plan"""
+    if "autos" in v:
+        return vergleichsname(v["autos"]), vergleich.name(v), v["autos"][0]["images"][0]["card"]
+    return daten(v)["name"], v["internalNumber"], v["images"][0]["card"]
+
+
 def plan_text(sofort, zustand):
     anzahl_neue = len(neue_fahrzeuge(sofort, zustand))
-    zeilen = [f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {zeit} Uhr {'🔁' if post else '🆕'}"
-              f"{'🎬' if als_reel else ''} {daten(v)['name']} ({v['internalNumber']})"
+    zeilen = [f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {zeit} Uhr {'🥊' if 'autos' in v else '🔁' if post else '🆕'}"
+              f"{'🎬' if als_reel else ''} {plan_name(v)[0]} ({plan_name(v)[1]})"
               for tag, zeit, als_reel, v, post in plan_eintraege(sofort, zustand)]
     return (f"Noch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
             + ("\n".join(zeilen) or "Es ist nichts dran.")
-            + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text, 🎬 als Reel. Neuzugänge rutschen nach vorn. "
+            + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text, 🎬 als Reel, 🥊 Duell oder Vergleich. Neuzugänge rutschen nach vorn. "
             "Du bekommst jeden Vorschlag wie gewohnt zur Freigabe.")
 
 
@@ -994,12 +1165,12 @@ def freigeben(post, kennung, zustand, mit_story):
         meldung(f"Instagram ist noch nicht verbunden. {nr} bleibt offen, du kannst später noch einmal tippen.", zustand)
         return
     try:  # frisch abfragen, der Lauf kann schon über eine Stunde alt sein
-        v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == nr and verfuegbar(v)), None)
+        aktuell = verfuegbare()
     except Exception as fehler:
         meldung(f"{nr} nicht gepostet, die Webseite antwortet nicht ({grund_text(fehler)}).\n"
                 "Der Vorschlag bleibt offen, tippe später noch einmal.", zustand)
         return
-    if not v or stand(v) != post.get("stand"):  # nie mit veraltetem Preis posten
+    if not unveraendert(post, aktuell):  # nie mit veraltetem Preis posten
         meldung(f"{nr} ist inzwischen geändert oder nicht mehr verfügbar und wurde nicht gepostet. Ich melde mich dazu.", zustand)
         return
     del zustand["offen"][kennung]
@@ -1026,6 +1197,8 @@ def freigeben(post, kennung, zustand, mit_story):
     zustand["gepostet"][media_id] = {"nr": nr, "link": link, "stand": post.get("stand"), "datum": heute_datum(),
                                       "fotos": post.get("fotos"),
                                       "runde": post.get("runde", 0)}
+    if post.get("nrn"):
+        zustand["gepostet"][media_id]["nrn"] = post["nrn"]
     if post.get("varianten"):  # merken, was gefallen hat, für die nächste Auswahl und den Analysten
         stil = post["varianten"][post.get("wahl", 0)]["stil"]
         zustand["gepostet"][media_id]["stil"] = stil
@@ -1304,7 +1477,7 @@ def app_zeigen(zustand):
         bilder = {v["internalNumber"]: v["images"][0]["card"] for v in sofort}
 
         def grund(nr, stand_):
-            return {"nr": nr, "name": (stand_.get("Bezeichnung") or nr).split(" | ")[0], "preis": stand_.get("Preis", ""), "foto": bilder.get(nr, "")}
+            return {"nr": nr, "name": (stand_.get("Bezeichnung") or nr).split(" | ")[0], "preis": stand_.get("Preis", ""), "foto": bilder.get(nr.split(" + ")[0], "")}
 
         offen = []
         for kennung, p in zustand["offen"].items():
@@ -1321,8 +1494,8 @@ def app_zeigen(zustand):
             "verbunden": bool(zustand.get("instagram_ok")), "loeschbar": facebook_login(),
             "offen": offen, "online": online,
             "alte": [{"id": m, "nr": p["nr"], "link": p.get("link", "")} for m, p in zustand["loeschen"].items()],
-            "plan": [{"tag": t.date().isoformat(), "stunde": z, "reel": r, "neu": not p, "nr": v["internalNumber"],
-                      "name": daten(v)["name"], "foto": v["images"][0]["card"]} for t, z, r, v, p in plan_eintraege(sofort, zustand)],
+            "plan": [{"tag": t.date().isoformat(), "stunde": z, "reel": r, "neu": not p, "vergleich": "autos" in v,
+                      **dict(zip(("name", "nr", "foto"), plan_name(v)))} for t, z, r, v, p in plan_eintraege(sofort, zustand)],
             "fahrzeuge": [{"nr": v["internalNumber"], "name": daten(v)["name"], "preis": eur(v["price"]), "foto": v["images"][0]["card"]}
                           for v in sorted(sofort, key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)],
             "analyst": analyst.fuer_app(zustand),
@@ -1377,6 +1550,9 @@ def app_auftrag(a, zustand):
         else:
             zustand["reelwunsch"] = nr
             reelwunsch(zustand)
+    elif art == "vergleich":
+        if not vergleich_vorschlagen(list(verfuegbare().values()), zustand):
+            raise RuntimeError("Gerade gibt der Bestand kein neues Duell her.")
     elif art in ("loeschen", "abhaken"):
         alt = kennung in zustand["loeschen"]
         post = zustand["loeschen"].get(kennung) or (art == "loeschen" and zustand["gepostet"].get(kennung))

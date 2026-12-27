@@ -8,7 +8,10 @@ from math import log2
 from statistics import median
 import requests
 import scout
-from stile import MUSTER, STILE
+import stile
+
+MUSTER = {**stile.MUSTER, "vergleich": "vergleich"}
+STILNAMEN = {**{s: x[0] for s, x in stile.STILE.items()}, "vergleich": "Duell und Vergleich"}
 
 # Startliste für andere Branchen. Was die Schnittstelle zweimal nicht findet, fliegt von selbst raus.
 ANDERE = ["sixt", "ikeadeutschland", "edeka", "bvg_weilwirdichlieben", "lidlde", "dm_deutschland", "hornbach_de", "obi_de"]
@@ -23,11 +26,12 @@ ZEICHEN = {
     "humor": r"[😂🤣😅😆🙃]|haha|niemand:|^[„\"“]", "preis": r"\d\s?(?:€|euro)|\bpreis|angebot|rabatt|monatlich|\bmtl",
     "zahl": r"^\W*\d|\d\s?(?:ps|km|%|prozent)\b", "alltag": r"montag|freitag|samstag|sonntag|wochenende|feierabend|familie|urlaub|alltag",
     "innen": r"innenraum|cockpit|interieur|\bsitz|lenkrad", "farbe": r"\bfarbe|orange|\bblau|\brot\b|\bgrün|\bgelb|\bbunt",
+    "vergleich": r"\bvs\b|\bduell|\bvergleich|\bteam \w+ oder|welche[rns]? .*(?:oder|\?)|\w+ oder \w+\?",
     "optik": r"design|\blook\b|hingucker|schönheit|\bstyle",
 }
 NAMEN = {"frage": "Fragen an die Leser", "pov": "POV-Beiträge", "humor": "Humor und kleine Dialoge", "preis": "Preis im Mittelpunkt",
          "zahl": "Eine große Zahl", "alltag": "Szenen aus dem Alltag", "innen": "Blick in den Innenraum", "farbe": "Auffällige Farben",
-         "optik": "Schöne Ansichten"}
+         "optik": "Schöne Ansichten", "vergleich": "Duelle und Vergleiche"}
 
 
 def muster(text):
@@ -62,7 +66,7 @@ def reif(beitraege):
 
 def eigene(zustand, ig, ich):
     """Eigene Beiträge nach Aufrufen. Der Stil ist bekannt, also muss nichts am Text erraten werden."""
-    stile = {m: p["stil"] for m, p in zustand["gepostet"].items() if p.get("stil")}
+    bekannt = {m: "vergleich" if p.get("nrn") else p["stil"] for m, p in zustand["gepostet"].items() if p.get("stil")}
     beitraege = []
     for b in reif(ig("GET", f"{ich}/media", fields="id,caption,media_product_type,timestamp", limit=30)["data"])[:20]:
         try:
@@ -72,7 +76,7 @@ def eigene(zustand, ig, ich):
     _, einzeln = messen(beitraege, lambda b: b["aufrufe"])
     summen = {}
     for faktor, b in einzeln:
-        if stil := stile.get(b["id"]):
+        if stil := bekannt.get(b["id"]):
             n, summe = summen.get(stil, (0, 0))
             summen[stil] = [n + 1, round(summe + log2(faktor), 2)]
     return summen
@@ -149,6 +153,6 @@ def fuer_app(zustand):
     g = a.get("gewichte", {})
     return {"tag": a["tag"], "konten": sum(bool(w.get("tag")) for w in a.get("werte", {}).values()),
             "muster": [{"name": n, "faktor": f, "anzahl": z} for n, f, z in laeuft],
-            "oefter": [STILE[s][0] for s in sorted(g, key=g.get, reverse=True) if g[s] >= 1.08][:3],
-            "seltener": [STILE[s][0] for s in sorted(g, key=g.get) if g[s] <= .92][:3],
+            "oefter": [STILNAMEN[s] for s in sorted(g, key=g.get, reverse=True) if g[s] >= 1.08][:3],
+            "seltener": [STILNAMEN[s] for s in sorted(g, key=g.get) if g[s] <= .92][:3],
             "ideen": a.get("ideen", [])[:4]}

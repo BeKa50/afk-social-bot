@@ -196,9 +196,9 @@ PASSEND = """document.querySelectorAll('.eng,h1').forEach(e => {
   while (zu() && g > 14) e.style.fontSize = (--g) + 'px'; })"""
 
 
-def seite_bauen(inhalt, klasse=""):
+def seite_bauen(inhalt, klasse="", stil=""):
     schrift = f"@font-face{{font-family:M;src:url({_daten('reel/Montserrat.ttf', 'font/ttf')});font-weight:100 900}}"
-    return (f'<!doctype html><meta charset="utf-8"><style>{schrift}{CSS}</style><body class="{klasse}">{inhalt}</body>'
+    return (f'<!doctype html><meta charset="utf-8"><style>{schrift}{CSS}</style><body class="{klasse}" style="{stil}">{inhalt}</body>'
             f"<script>document.fonts.ready.then(() => {{ {PASSEND}; document.body.dataset.fertig = 1 }})</script>")
 
 
@@ -278,6 +278,12 @@ def titelbild(stil, spruch, v, d, fotos, weiss):
     return seite_bauen(logo() + h1(zeilen, f"top:176px;color:{farbe};font-size:112px") + aussen(v, fotos["seite"], weiss, 470, 640) + fuss(v, d, bunt))
 
 
+def innenbild(v, i, links, zusatz=""):
+    """Innenfoto über das ganze Bild, links = Ausschnitt in Bildpunkten."""
+    return seite_bauen(f'<div class="f" style="top:0;height:1350px"><img src="{html.escape(v["images"][i]["full"])}" '
+                       f'style="width:auto;height:1350px;left:-{links}px"></div>{zusatz}')
+
+
 def folgebilder(v, d, extras, fotos, weiss, runde=0, titel=()):
     """Vier Bilder nach dem Titel, randlos statt mit schwarzen Balken und jedes Mal in anderer Reihenfolge.
     titel = Stile der Titelbilder, deren Foto soll sich nicht wiederholen."""
@@ -285,8 +291,7 @@ def folgebilder(v, d, extras, fotos, weiss, runde=0, titel=()):
     def mit_text(k, zeilen):
         return seite_bauen(logo() + h1(zeilen, "top:176px;font-size:92px") + aussen(v, fotos[k], weiss, 540, 810))
     def innen(k):
-        return seite_bauen(f'<div class="f" style="top:0;height:1350px"><img src="{html.escape(v["images"][fotos[k]]["full"])}" '
-                           f'style="width:auto;height:1350px;left:-{INNEN[k]}px"></div>')
+        return innenbild(v, fotos[k], INNEN[k])
     antrieb = "|".join(x for x in (d["ps"], " · ".join(y for y in (d["getriebe"], d["sprit"]) if y)) if x)
     # Außen und innen abwechselnd, damit in jeder Auswahl beides vorkommt
     alle = {"heck34": lambda: mit_text("heck34", antrieb), "lenkrad": lambda: innen("lenkrad"), "carplay": lambda: innen("carplay"),
