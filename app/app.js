@@ -14,7 +14,7 @@ const iphone = /iPhone|iPad/.test(navigator.userAgent)
 
 let zugang = lesen('zugang', ''), name = lesen('name', ''), geraet = lesen('geraet', '') || uuid()
 let k = null, fach = null, stand = lesen('stand', null), offline = '', warten = lesen('warten', [])
-let s = { tab: 'start', skript: null, edit: null, entwurf: null }, sheet = null, wahl = null, timer, bilder = {}
+let s = { tab: 'start', skript: null, edit: null, entwurf: null, wahl: {} }, sheet = null, wahl = null, timer, bilder = {}
 merken('geraet', geraet)
 
 // ---------- Verbindung ----------
@@ -83,6 +83,9 @@ function planHolen() {
   if (document.hidden) return
   timer = setTimeout(async () => { await holen(); planHolen() }, warten.length ? 5000 : 30000)
 }
+// Welche Variante gerade angetippt ist. Der Bot erfährt es erst mit der Freigabe.
+const gewaehlt = p => p.varianten?.length ? Math.min(s.wahl[p.id] ?? p.wahl ?? 0, p.varianten.length - 1) : null
+const variante = id => { const p = stand.offen.find(o => o.id === id), n = p && gewaehlt(p); return n == null ? {} : { variante: n } }
 const laeuft = ziel => warten.find(w => w.ziel && w.ziel === ziel)
 
 // ---------- Mitteilungen ----------
@@ -116,15 +119,26 @@ const zeiten = () => [[0, 12], [0, 19], [1, 12], [1, 19]].filter(([d, z]) => d |
 const foto = u => url(u) ? `<img src="${url(u)}" alt="" loading="lazy">` : ''
 const lauf = w => `<div class="lauf" role="status"><b>${esc(w.titel)}</b><p class="sub">${w.laeuft ? 'Der Bot arbeitet daran.' : 'Der Bot startet, das dauert meist ein paar Minuten.'} Du kannst die App schließen.</p></div>`
 
+const textVon = id => { const p = stand.offen.find(o => o.id === id), n = p && gewaehlt(p); return n == null ? p?.text ?? '' : p.varianten[n].text }
 function vorschlag(p) {
   const w = laeuft(p.id), [d, z] = zeiten()[0]
+  const n = gewaehlt(p), va = n == null ? null : p.varianten[n], liste = va ? [va.bild, ...p.bilder.slice(1)] : p.bilder
+  const auswahl = va && p.varianten.length > 1 ? `<div class="ab" role="group" aria-label="Titelbild wählen">${p.varianten.map((x, i) => `<button data-do="variante" data-i="${esc(p.id)}" data-n="${i}" aria-pressed="${i === n}"><b>${'AB'[i]}</b> ${esc(x.name)}</button>`).join('')}</div>` : ''
   const medien = p.video ? `<video src="${esc(reel(p.video))}" poster="${p.bilder[0] ? esc(datei(p.bilder[0])) : url(p.foto)}" controls playsinline preload="metadata"></video>`
-    : `<div class="pics">${p.bilder.map((b, i) => `<img src="${esc(datei(b))}" alt="${esc(p.name)}, Bild ${i + 1}" loading="lazy">`).join('')}</div>`
+    : `<div class="pics">${liste.map((b, i) => `<img src="${esc(datei(b))}" alt="${esc(p.name)}, Bild ${i + 1}" loading="lazy">`).join('')}</div>`
   const inhalt = s.edit === p.id
     ? `<label class="sub" for="cap">Werbetext</label><textarea id="cap"></textarea><p class="sub" style="margin-bottom:12px">Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben automatisch stehen.</p><div class="row"><button class="go" data-do="save" data-i="${esc(p.id)}">Text übernehmen</button><button class="alt" data-do="noedit">Abbrechen</button></div>`
-    : `<p class="txt">${esc(p.text)}</p><details><summary>Ganzen Beitragstext zeigen</summary><p>${esc(p.rest)}</p></details>` + (w ? lauf(w)
-      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${d ? 'morgen' : 'heute'}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button></div>`)
-  return `<article class="post"><div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
+    : `<p class="txt">${esc(va ? va.text : p.text)}</p><details><summary>Ganzen Beitragstext zeigen</summary><p>${esc(p.rest)}</p></details>` + (w ? lauf(w)
+      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${d ? 'morgen' : 'heute'}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button>${va ? `<button class="alt" data-do="stile" data-i="${esc(p.id)}">Andere Titelbilder</button>` : ''}</div>`)
+  return `<article class="post">${w ? '' : auswahl}<div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
+}
+function analyse() {
+  const a = stand.analyst; if (!a) return ''
+  const mal = f => f.toLocaleString('de-DE', { maximumFractionDigits: 1 }) + '-mal'
+  return `<h2>Das hat der Analyst gelernt</h2><p class="sub">So viele Reaktionen bekommen diese Beiträge, verglichen mit dem Üblichen bei ${a.konten} Konten. Er schaut jeden Tag nach.</p>`
+    + (a.muster.length ? `<ul class="list" style="margin-top:10px">${a.muster.map(m => `<li><div>${esc(m.name)}<br><span class="sub">${m.anzahl} Beiträge</span></div><span class="kind">${m.faktor >= 1.15 ? mal(m.faktor) + ' so viel' : m.faktor <= .87 ? Math.round((1 - m.faktor) * 100) + ' % weniger' : 'wie üblich'}</span></li>`).join('')}</ul>` : '<p class="note">Er sammelt noch. Nach ein paar Tagen steht hier, was gut läuft.</p>')
+    + (a.oefter.length ? `<p class="note">Schlägt er dir gerade öfter vor: ${a.oefter.map(esc).join(', ')}</p>` : '') + (a.seltener.length ? `<p class="note">Gerade seltener: ${a.seltener.map(esc).join(', ')}</p>` : '')
+    + (a.ideen.length ? `<h2>Beiträge, die herausstechen</h2><ul class="list">${a.ideen.map(e => `<li><div><a href="${url(e.link)}" target="_blank" rel="noopener">${esc(e.titel)}</a><br><span class="sub">@${esc(e.konto)}, ${mal(e.faktor)} so viele Reaktionen wie üblich${e.neu ? ', passt zu keinem unserer Stile' : ''}</span></div></li>`).join('')}</ul>` : '')
 }
 const V = {
   start() {
@@ -160,6 +174,7 @@ const V = {
       + (kacheln.length ? `<div class="big">${kacheln.map(([f, t]) => `<div><b>${zahl(z[f])}</b><span class="sub">${t}${f === 'follower' && z.neu != null ? `, ${z.neu >= 0 ? '+' : ''}${z.neu} seit dem letzten Bericht` : ''}</span></div>`).join('')}</div>` : '')
       + (l.length ? `<h2>Aufrufe je Beitrag</h2>${l.map((e, i) => `<div class="bar ${i ? '' : 'top'}"><span><a href="${url(e.link)}" target="_blank" rel="noopener">${esc(e.titel)}</a><b>${zahl(e.aufrufe)}</b></span><i style="width:${Math.round(e.aufrufe / max * 100)}%"></i></div>`).join('')}` : '')
       + (z.branche?.length ? `<h2>Das zieht gerade in der Branche</h2><ul class="list">${z.branche.map(e => `<li><div><a href="${url(e.link)}" target="_blank" rel="noopener">${esc(e.titel)}</a><br><span class="sub">@${esc(e.konto)}, ${zahl(e.aufrufe)} Aufrufe, ${zahl(e.faktor)}-mal so viele wie Follower</span></div></li>`).join('')}</ul>` : '')
+      + analyse()
       + (b ? `<details style="margin-top:16px"><summary>Ganzen Bericht lesen</summary><p class="bericht">${b.texte.map(esc).join('\n\n')}</p></details>` : '')
       + `<div class="row" style="margin-top:16px">${warten.some(w => w.ziel === 'bericht') ? lauf(warten.find(w => w.ziel === 'bericht')) : '<button class="go" data-do="bericht">Neuen Bericht holen</button>'}</div>
 <h2>Beobachtete Konten</h2><ul class="list">${stand.konten.map(n => `<li><div>@${esc(n)}</div><button class="alt" data-do="kontoweg" data-i="${esc(n)}">Entfernen</button></li>`).join('')}</ul><label class="sub" for="konto">Konto hinzufügen</label><input id="konto" placeholder="@name" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="31"><button class="alt" style="width:100%" data-do="kontodazu">Hinzufügen</button>`
@@ -204,7 +219,7 @@ function zeichnen(oben) {
   else if (!stand) m.innerHTML = `<h1>Gleich geht es los</h1><p style="margin-top:12px">${esc(offline || 'Der Stand wird geladen.')}</p>`
   else m.innerHTML = (offline ? `<div class="lauf schlecht" style="margin:0 0 16px"><p>${esc(offline)}</p></div>` : '') + V[s.tab]()
   m.scrollTop = oben ? 0 : hoehe
-  const c = $('#cap'); if (c) c.value = s.entwurf ?? stand.offen.find(o => o.id === s.edit)?.text ?? ''
+  const c = $('#cap'); if (c) c.value = s.entwurf ?? textVon(s.edit)
   $('#nav').innerHTML = Object.entries(tabs).map(([t, n]) => `<button data-tab="${t}" ${t === s.tab ? 'aria-current="page"' : ''}><svg viewBox="0 0 24 24"><path d="${ico[t]}"/></svg>${n}</button>`).join('')
 }
 function blatt(art, wert) {
@@ -235,12 +250,14 @@ const F = {
   planen(d) {
     const t = d.tag || $('#wtag').value, z = +(d.std || $('#wstd').value)
     if (!t || new Date(`${t}T${String(z).padStart(2, '0')}:00`) <= new Date()) return toast('Dieser Zeitpunkt ist schon vorbei.')
-    blatt(); auftrag('planen', `Einplanen für ${tag(t)}, ${z} Uhr`, { ziel: d.i, tag: t, stunde: z })
+    blatt(); auftrag('planen', `Einplanen für ${tag(t)}, ${z} Uhr`, { ziel: d.i, tag: t, stunde: z, ...variante(d.i) })
   },
-  ja(d) { blatt(); auftrag(d.art, { ablehnen: 'Vorschlag ablehnen', loeschen: 'Beitrag löschen', posten: 'Beitrag wird gepostet' }[d.art], { ziel: d.i, story: !d.ohne }) },
+  ja(d) { blatt(); auftrag(d.art, { ablehnen: 'Vorschlag ablehnen', loeschen: 'Beitrag löschen', posten: 'Beitrag wird gepostet' }[d.art], { ziel: d.i, story: !d.ohne, ...(d.art === 'posten' ? variante(d.i) : {}) }) },
   abhaken(d) { auftrag('abhaken', 'Alten Beitrag abhaken', { ziel: d.i }) }, raus(d) { auftrag('raus', 'Aus dem Plan nehmen', { ziel: d.i }) },
   edit(d) { s.edit = d.i; s.entwurf = null; zeichnen(); $('#cap').focus() }, noedit() { $('#cap')?.remove(); s.edit = s.entwurf = null; zeichnen() },
-  save(d) { const t = $('#cap').value.trim(); if (!t) return toast('Der Text ist leer.'); $('#cap').remove(); s.edit = s.entwurf = null; auftrag('text', 'Text übernehmen', { ziel: d.i, text: t }) },
+  save(d) { const t = $('#cap').value.trim(); if (!t) return toast('Der Text ist leer.'); $('#cap').remove(); s.edit = s.entwurf = null; auftrag('text', 'Text übernehmen', { ziel: d.i, text: t, ...variante(d.i) }) },
+  variante(d) { s.wahl[d.i] = +d.n; if (s.edit === d.i) { $('#cap')?.remove(); s.entwurf = null } zeichnen() },
+  async stile(d) { if (await auftrag('stile', 'Andere Titelbilder', { ziel: d.i })) delete s.wahl[d.i] },
   neu(d) { blatt(); auftrag('fahrzeug', `${d.reel ? 'Reel' : 'Beitrag'} zu ${d.nr} wird gebaut`, { nr: d.nr, reel: !!d.reel }) },
   bericht() { if (warten.some(w => w.ziel === 'bericht')) return go('zahlen'); auftrag('bericht', 'Neuer Bericht', { ziel: 'bericht' }) },
   skripte() { s.skript = null; go('reels') }, auf(d) { s.skript = d.i; zeichnen(true) },
