@@ -110,18 +110,21 @@ const datei = b => `https://raw.githubusercontent.com/${stand.repo || REPO}/${st
 const heute = (plus = 0) => { const d = new Date(); d.setDate(d.getDate() + plus); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const tag = t => t === heute() ? 'Heute' : t === heute(1) ? 'Morgen' : new Date(t + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })
 const uhr = z => { const d = new Date(z * 1000), t = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return `${tag(t)}, ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr` }
+// Reels liegen neben der App: Von GitHub kommen sie nur als Download, und den spielt das iPhone nicht ab
+const reel = v => 'reels/' + encodeURIComponent(String(v).split('/').pop())
+const zeiten = () => [[0, 12], [0, 19], [1, 12], [1, 19]].filter(([d, z]) => d || z > new Date().getHours()).slice(0, 3)
 const foto = u => url(u) ? `<img src="${url(u)}" alt="" loading="lazy">` : ''
 const lauf = w => `<div class="lauf" role="status"><b>${esc(w.titel)}</b><p class="sub">${w.laeuft ? 'Der Bot arbeitet daran.' : 'Der Bot startet, das dauert meist ein paar Minuten.'} Du kannst die App schließen.</p></div>`
 
 function vorschlag(p) {
-  const w = laeuft(p.id)
-  const medien = p.video ? `<video src="${url(p.video)}" controls playsinline preload="metadata"></video>`
+  const w = laeuft(p.id), [d, z] = zeiten()[0]
+  const medien = p.video ? `<video src="${esc(reel(p.video))}" poster="${p.bilder[0] ? esc(datei(p.bilder[0])) : url(p.foto)}" controls playsinline preload="metadata"></video>`
     : `<div class="pics">${p.bilder.map((b, i) => `<img src="${esc(datei(b))}" alt="${esc(p.name)}, Bild ${i + 1}" loading="lazy">`).join('')}</div>`
   const inhalt = s.edit === p.id
     ? `<label class="sub" for="cap">Werbetext</label><textarea id="cap"></textarea><p class="sub" style="margin-bottom:12px">Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben automatisch stehen.</p><div class="row"><button class="go" data-do="save" data-i="${esc(p.id)}">Text übernehmen</button><button class="alt" data-do="noedit">Abbrechen</button></div>`
     : `<p class="txt">${esc(p.text)}</p><details><summary>Ganzen Beitragstext zeigen</summary><p>${esc(p.rest)}</p></details>` + (w ? lauf(w)
-      : `<div class="row"><button class="go" data-do="zeit" data-i="${esc(p.id)}">Freigeben</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button></div>`)
-  return `<article class="post"><div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div>${p.video ? `<p class="sub" style="margin-bottom:8px"><a href="${url(p.video)}" target="_blank" rel="noopener">Reel spielt nicht? Hier öffnen</a></p>` : ''}<b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
+      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${d ? 'morgen' : 'heute'}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button></div>`)
+  return `<article class="post"><div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
 }
 const V = {
   start() {
@@ -165,7 +168,7 @@ const V = {
 const B = {
   zeit(id) {
     const p = stand.offen.find(o => o.id === id); if (!p) return ''
-    const h = new Date().getHours(), t = [[0, 12], [0, 19], [1, 12], [1, 19]].filter(([d, z]) => d || z > h).slice(0, 3)
+    const t = zeiten()
     return `<h1>Wann soll es online gehen?</h1><p class="sub" style="margin:6px 0 16px">${esc(p.name)}</p><div class="stapel">${t.map(([d, z], i) => `<button class="${i ? 'alt' : 'go'}" data-do="planen" data-i="${esc(id)}" data-tag="${heute(d)}" data-std="${z}">${d ? 'Morgen' : 'Heute'} um ${z} Uhr</button>`).join('')}
 <details><summary>Anderer Tag oder andere Uhrzeit</summary><label for="wtag">Tag</label><input id="wtag" type="date" min="${heute()}" max="${heute(14)}" value="${heute(1)}"><label for="wstd">Uhrzeit</label><select id="wstd">${Array.from({ length: 12 }, (_, i) => i + 9).map(z => `<option value="${z}" ${z === 19 ? 'selected' : ''}>${z} Uhr</option>`).join('')}</select><button class="alt" style="width:100%" data-do="planen" data-i="${esc(id)}">Zu dieser Zeit posten</button></details>
 <button class="alt" data-do="frage" data-art="posten" data-i="${esc(id)}">Sofort posten</button><button data-do="zu">Abbrechen</button></div>`
@@ -267,6 +270,13 @@ const F = {
   }
 }
 document.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'ein') blatt('einstellungen'); else if (b.dataset.tab) { if (b.dataset.tab === 'reels') s.skript = null; go(b.dataset.tab) } else if (b.dataset.do) F[b.dataset.do](b.dataset) })
+document.addEventListener('error', e => {  // ein ganz neues Reel braucht etwa eine Minute, bis es bereitliegt
+  const v = e.target
+  if (v.tagName !== 'VIDEO' || v.dataset.warten) return
+  v.dataset.warten = 1
+  const t = v.parentElement.querySelector('.tag'); if (t) t.textContent = 'Reel wird geladen'
+  setTimeout(() => { if (v.isConnected) { delete v.dataset.warten; if (t) t.textContent = 'Reel'; v.load() } }, 15000)
+}, true)
 document.addEventListener('keydown', e => { if (e.key === 'Escape') blatt() })
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { holen(); planHolen() } else clearTimeout(timer) })
 navigator.serviceWorker?.addEventListener('message', e => { if (tabs[e.data?.ziel]) { go(e.data.ziel); holen() } })
