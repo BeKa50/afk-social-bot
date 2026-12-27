@@ -61,6 +61,105 @@ IDEEN = [
      "„Hat der viel Platz?“ Schnitt: Kinderwagen, Hund und Oma stehen neben dem Kofferraum. Alles passt hinein."),
 ]
 
+# Titel: (wer, Szenen mit Sekunden, Text unter dem Reel)
+DREHBUECHER = {
+    "Das Geräusch ist weg": ("Mechaniker und eine Person als Kunde", [
+        "0–3 s: Kunde steht am Auto und macht das Geräusch mit dem Mund nach. Mechaniker nickt ernst.",
+        "3–7 s: Beide fahren. Totenstille. Der Mechaniker schaut langsam zum Kunden.",
+        "7–11 s: Mechaniker steigt aus, Tür zu. Sofort klappert es. Kunde zeigt wortlos aufs Auto."],
+        "Jedes. Einzelne. Mal. 😅 Wer kennt es?"),
+    "Verkauf fragt Werkstatt": ("Verkäufer und zwei bis drei Leute aus der Werkstatt", [
+        "0–3 s: Verkäufer steckt den Kopf durch die Tür: „Wird der heute noch fertig?“",
+        "3–7 s: Alle hören gleichzeitig auf zu arbeiten und drehen langsam den Kopf.",
+        "7–10 s: Verkäufer geht rückwärts wieder raus und schließt leise die Tür."],
+        "Schick das jemandem aus dem Verkauf. 👀"),
+    "Nur mal schauen": ("Verkäufer und eine Person als Kunde", [
+        "0–3 s: Kunde kommt rein, winkt ab: „Ich will nur mal schauen.“",
+        "3–6 s: Schnitt. Er sitzt im Auto und stellt Sitz und Spiegel ein.",
+        "6–8 s: Schnitt. Er telefoniert: „Schatz, setz dich mal kurz hin.“",
+        "8–11 s: Schnitt. Schlüsselübergabe, breites Grinsen."],
+        "Nur mal schauen ist ausdrücklich erlaubt. 😄"),
+    "Reifen in 10 Sekunden": ("Eine Person aus der Werkstatt", [
+        "0–2 s: Nah auf die Reifenflanke, Finger zeigt auf die vier Ziffern hinter „DOT“.",
+        "2–7 s: „Die ersten zwei sind die Woche, die letzten zwei das Jahr.“ Beispiel mit dem echten Reifen vorlesen.",
+        "7–10 s: In die Kamera: „Und wie alt sind deine?“"],
+        "Schau heute mal nach und schreib uns die vier Ziffern in die Kommentare."),
+    "Der erste Kaffee": ("Eine Person aus der Werkstatt", [
+        "0–5 s: Einblendung „vorher“. Er sucht den Schlüssel überall, dabei hält er ihn in der Hand.",
+        "5–6 s: Ein Schluck Kaffee, ganz nah.",
+        "6–11 s: Einblendung „nachher“. Gleicher Platz, jeder Handgriff sitzt, schnelle Schnitte."],
+        "Team Kaffee oder Team „geht auch ohne“? ☕"),
+    "Fundstück der Woche": ("Eine Person aus der Aufbereitung", [
+        "0–2 s: Hand verschwindet unter dem Sitz, gespanntes Gesicht.",
+        "2–9 s: Nacheinander: Münze, Pommes, Kugelschreiber, einzelne Socke. Am besten eigene Requisiten nehmen.",
+        "9–12 s: Letzter Griff, ungläubiger Blick, Bild friert ein, bevor man es sieht."],
+        "Was war das Verrückteste, das du je unter einem Sitz gefunden hast?"),
+    "Probefahrt-Gesicht": ("Fahrer und Beifahrer aus dem Team", [
+        "Vorher: Handy fest montieren und Aufnahme im Stand starten. Nur auf freier Strecke, Tempolimit einhalten.",
+        "0–4 s: Beifahrer schaut gelangweilt aus dem Fenster: „So viel schneller ist der auch nicht.“",
+        "4–8 s: Das Auto beschleunigt, die Miene entgleist.",
+        "8–10 s: Leise: „Noch mal.“"],
+        "Wen würdest du auf den Beifahrersitz setzen?"),
+    "Warnleuchten-Quiz": ("Eine Person, die kurz erklärt", [
+        "0–3 s: Erste Leuchte nah zeigen, Frage einblenden: „Weiterfahren?“",
+        "3–10 s: Zwei weitere Leuchten, dazwischen je zwei Sekunden zum Raten.",
+        "10–14 s: Auflösung: Rot heißt sicher anhalten, Gelb heißt bald prüfen lassen."],
+        "Wie viele hattest du richtig? Speichern für den Ernstfall."),
+    "Azubi, Geselle, Meister": ("Drei Leute aus der Werkstatt", [
+        "0–4 s: „Azubi“: Schraube fällt, er sucht auf allen vieren.",
+        "4–7 s: „Geselle“: Taschenlampe an, ein Griff, gefunden.",
+        "7–10 s: „Meister“: Er hält ohne hinzusehen die Hand hin und fängt sie."],
+        "Markiere deinen Meister. 🔧"),
+    "Vorher, nachher": ("Eine Person aus der Aufbereitung", [
+        "0–3 s: Schmutzigste Stelle nah filmen, Einblendung „Ankunft“.",
+        "3–4 s: Hand deckt die Linse ab.",
+        "4–9 s: Hand weg, gleicher Bildausschnitt, alles sauber. Langsam darüberfahren."],
+        "Von 1 bis 10: Wie sieht deins gerade aus?"),
+    "Zu viele Ausstattungen": ("Verkäufer und eine Person als Kunde", [
+        "0–3 s: Verkäufer: „Ich zeig Ihnen nur ganz kurz die Ausstattung.“",
+        "3–8 s: Er redet weiter, mit jedem Schnitt wird es draußen dunkler.",
+        "8–12 s: Der Kunde sitzt mit Decke und Kaffee da. Verkäufer: „Und jetzt zum Kofferraum.“"],
+        "Wir fassen uns kurz. Versprochen. 😇"),
+    "Gebrauchtwagen-Blick": ("Verkäufer oder Meister", [
+        "0–2 s: „Darauf schauen wir bei einem Gebrauchten zuerst.“",
+        "2–5 s: Reifen: ungleich abgefahren kann auf das Fahrwerk hinweisen.",
+        "5–8 s: Spaltmaße: ungleich kann auf eine Reparatur hinweisen.",
+        "8–12 s: Serviceheft: Passen Einträge und Kilometer zusammen?"],
+        "Speichern, bevor du das nächste Auto anschaust."),
+    "Chef kommt": ("Chef und das ganze Team", [
+        "0–3 s: Chef im Bild, alle arbeiten wie im Lehrbuch.",
+        "3–8 s: Chef geht. Jetzt kommt etwas, das nur bei euch passiert, zum Beispiel Bürostuhl-Rennen in der leeren Halle.",
+        "8–10 s: Chef schaut wieder rein. Alle erstarren."],
+        "Der Chef hat das Video selbst freigegeben. 😎"),
+    "Der Spezialschlüssel": ("Zwei bis drei Leute aus der Werkstatt", [
+        "0–2 s: „Wer hat den 10er?“",
+        "2–8 s: Alle suchen an immer absurderen Orten: Kaffeemaschine, Kühlschrank, Blumentopf.",
+        "8–11 s: Der Suchende beugt sich vor, der Schlüssel fällt ihm aus der Brusttasche."],
+        "Wo ist deiner? 🔍"),
+    "Die erste Frage": ("Verkäufer, dazu alles, was ihr auftreibt", [
+        "0–3 s: Kunde: „Hat der viel Platz?“",
+        "3–6 s: Schnitt: Neben dem Kofferraum stehen Kinderwagen, Koffer, Getränkekiste und ein Stoffhund.",
+        "6–12 s: Im Zeitraffer verschwindet alles im Kofferraum. Klappe zu."],
+        "Was müsste bei dir alles reinpassen?"),
+}
+
+
+def drehbuch_titel(zustand):
+    """Alle Titel, die aus dem letzten Bericht zuerst."""
+    letzte = vorbereiten(zustand)["ideen"][-3:]
+    return [IDEEN[i][1] for i in [*letzte, *(i for i in range(len(IDEEN)) if i not in letzte)]]
+
+
+def drehbuch(titel):
+    if titel not in DREHBUECHER:
+        return None
+    einblendung = next(i[2] for i in IDEEN if i[1] == titel)
+    wer, szenen, text = DREHBUECHER[titel]
+    return (f"📝 {titel}\n\nWer: {wer}\nEinblendung ab Sekunde 0: {einblendung}\n\n" + "\n\n".join(szenen)
+            + f"\n\nText unter dem Reel:\n{text}\n#afk_automobile #autohaus #straubing\n\n"
+            "Handy hochkant, nah ran, keine fremden Kennzeichen. Nur Kollegen filmen, die einverstanden sind. "
+            "Das fertige Video lädst du selbst bei Instagram hoch.")
+
 
 def heute():
     return datetime.now(ZoneInfo("Europe/Berlin"))
@@ -291,7 +390,7 @@ def bericht(s, ig, ich, facebook):
         zeilen = [rechte_hinweis(f)]
     teile.append("📊 So läuft es bei euch\n" + "\n".join(zeilen))
     teile.append("🎬 Drei Reels zum Selberdrehen\nHandy hochkant, höchstens 10 bis 15 Sekunden, die Einblendung steht ab der ersten Sekunde.\n\n"
-                 + "\n\n".join(ideen(s, top)) + "\n\nNur Kollegen filmen, die einverstanden sind.")
+                 + "\n\n".join(ideen(s, top)) + "\n\nDie ausführlichen Drehbücher findest du im Menü unter 📝.")
     return teile
 
 

@@ -32,6 +32,13 @@ PLANEN = "⏰ "                    # Beispiel: „⏰ Heute 19 Uhr · S.21085“
 POSTEN, NUR_BEITRAG, ABLEHNEN = "✅ Sofort: Beitrag + Story", "Sofort: nur Beitrag", "❌ Ablehnen"
 POSTEN_ALT = {"✅ Beitrag + Story": POSTEN, "Nur Beitrag": NUR_BEITRAG}  # Tasten, die noch im Handy liegen
 LOESCHEN, ERLEDIGT = "🗑 Beitrag löschen", "👌 Erledigt"
+MENUE, ZURUECK = "☰ Menü", "⬅️ Zur Freigabe"
+BERICHT, DREHBUCH, FAHRZEUG = "📊 Bericht senden", "📝 Drehbücher", "🚗 Fahrzeug posten"
+PLAN, OFFEN, KONTEN, HILFE = "📅 Plan", "📋 Was ist offen?", "👀 Konten", "❓ Hilfe"
+HAUPTMENUE = [[BERICHT, DREHBUCH], [FAHRZEUG, PLAN], [OFFEN, KONTEN], [HILFE]]
+BEFEHLE = {"menu": MENUE, "bericht": BERICHT, "drehbuch": DREHBUCH, "fahrzeug": FAHRZEUG,  # für die Menütaste von Telegram
+           "plan": PLAN, "offen": OFFEN, "konten": KONTEN, "hilfe": HILFE}
+MENUE_STAND = 1                   # erhöhen, wenn sich das Menü ändert, dann meldet der Bot es einmal
 ZUSTAND = Path("zustand.json")
 BILDER = Path("bilder")
 
@@ -78,14 +85,16 @@ def tasten(zustand):
         zeilen += [[f"{POSTEN} · {nr}"], [f"{NUR_BEITRAG} · {nr}", f"{ABLEHNEN} · {nr}"]]
     for nr in dict.fromkeys(p["nr"] for p in zustand["loeschen"].values()):
         zeilen.append(([f"{LOESCHEN} · {nr}"] if facebook_login() else []) + [f"{ERLEDIGT} · {nr}"])
-    if not zeilen:
-        return json.dumps({"remove_keyboard": True})
+    return tastatur(zeilen + [[MENUE]] if zeilen else HAUPTMENUE)
+
+
+def tastatur(zeilen):
     return json.dumps({"keyboard": [[{"text": t} for t in z] for z in zeilen],
                        "resize_keyboard": True, "is_persistent": True})
 
 
-def meldung(text, zustand=None):
-    extra = {"reply_markup": tasten(zustand)} if zustand else {}
+def meldung(text, zustand=None, knoepfe=None):
+    extra = {"reply_markup": tastatur(knoepfe) if knoepfe else tasten(zustand)} if knoepfe or zustand else {}
     tg("sendMessage", chat_id=env("TELEGRAM_CHAT_ID"), text=text[:4096], **extra)
 
 
@@ -825,26 +834,36 @@ def tagesvorschlag(sofort, zustand):
 
 def wochenplan(sofort, zustand):
     """Montags eine Übersicht, was in dieser Woche voraussichtlich vorgeschlagen wird."""
-    heute = datetime.fromisoformat(heute_datum())
-    if heute.weekday() or jetzt().hour < 8 or zustand.get("wochenplan") == heute_datum() or not zustand.get("instagram_ok"):
+    if jetzt().weekday() or jetzt().hour < 8 or zustand.get("wochenplan") == heute_datum() or not zustand.get("instagram_ok"):
         return
     zustand["wochenplan"] = heute_datum()
+    meldung("📅 Plan für diese Woche\n" + plan_text(sofort, zustand))
+
+
+def plan_text(sofort, zustand):
+    """Was in den nächsten sieben Tagen voraussichtlich vorgeschlagen wird."""
+    heute = datetime.fromisoformat(heute_datum())
     dran, zeilen = set(), []
     anzahl_neue = rest = len(neue_fahrzeuge(sofort, zustand))
-    for i, name in enumerate(("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")):
-        tag = (heute + timedelta(days=i)).date().isoformat()
-        zeiten = postzeiten(i, rest)
-        for zeit in zeiten:
-            v, post = next((p for p in reihenfolge(sofort, zustand, tag, zeit, reel_dran(i, zeiten, zeit))
-                            if p[0]["internalNumber"] not in dran),
-                           (None, None))
+    for i in range(7):
+        tag = heute + timedelta(days=i)
+        zeiten = postzeiten(tag.weekday(), rest)
+        schon = 0
+        if not i and zustand.get("tag", {}).get("datum") == heute_datum():
+            zeiten, schon = zustand["tag"].get("zeiten", zeiten), zustand["tag"].get("anzahl", 0)
+        for zeit in zeiten[schon:]:
+            if not i and zeit <= jetzt().hour:
+                continue
+            als_reel = reel_dran(tag.weekday(), zeiten, zeit)
+            v, post = next((p for p in reihenfolge(sofort, zustand, tag.date().isoformat(), zeit, als_reel)
+                            if p[0]["internalNumber"] not in dran), (None, None))
             if v:
                 rest -= not post
                 dran.add(v["internalNumber"])
-                zeilen.append(f"{name} {zeit} Uhr {'🔁' if post else '🆕'}{'🎬' if reel_dran(i, zeiten, zeit) else ''} "
-                              f"{daten(v)['name']} ({v['internalNumber']})")
-    meldung(f"📅 Plan für diese Woche\nNoch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
-            + ("\n".join(zeilen) or "Diese Woche ist nichts dran.")
+                zeilen.append(f"{('Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So')[tag.weekday()]} {zeit} Uhr {'🔁' if post else '🆕'}"
+                              f"{'🎬' if als_reel else ''} {daten(v)['name']} ({v['internalNumber']})")
+    return (f"Noch nie gepostet: {anzahl_neue} von {len(sofort)} Fahrzeugen\n\n"
+            + ("\n".join(zeilen) or "Es ist nichts dran.")
             + "\n\n🆕 erster Beitrag, 🔁 Wiederholung mit anderem Foto und Text, 🎬 als Reel. Neuzugänge rutschen nach vorn. "
             "Du bekommst jeden Vorschlag wie gewohnt zur Freigabe.")
 
@@ -994,12 +1013,130 @@ def scout_befehl(text, zustand):
         print(f"Scout: {grund_text(fehler)}")  # ohne Adresse, darin stünde das Token
 
 
+HILFETEXT = """❓ Das kann ich
+
+Von allein:
+• Fahrzeuge aus dem Bestand vorschlagen, Neuzugänge zuerst
+• Di, Do und So ein Reel aus den Fahrzeugfotos bauen
+• nach deiner Freigabe auf Instagram, als Story und auf Facebook posten
+• Bild und Link für WhatsApp mitschicken
+• melden, wenn sich Preis, Fotos oder Ausstattung ändern
+• melden, wenn ein gepostetes Fahrzeug verkauft ist, und den Beitrag löschen
+• montags Wochenplan und Reichweiten-Bericht schicken
+
+Mit den Menü-Tasten:
+📊 Bericht über Branche und eigene Zahlen
+📝 Drehbücher für Reels mit dem Team
+🚗 Beitrag oder Reel zu einem Fahrzeug
+📅 Plan der nächsten sieben Tage
+📋 Offene Vorschläge und Termine
+👀 Beobachtete Konten
+
+Das kannst du auch schreiben:
+Reel 21014 – Reel zu diesem Fahrzeug
+Beitrag 21014 – Beitrag mit Bildern
+Konto @name – Konto beobachten
+Konto weg @name – nicht mehr beobachten
+
+Freie Fragen verstehe ich nicht, nur diese Befehle. Ich starte tagsüber etwa alle 30 bis 60 Minuten. Nach deiner ersten Nachricht reagiere ich eine Viertelstunde lang sofort."""
+
+
+def offen_text(zustand):
+    zeilen = []
+    for p in zustand["offen"].values():
+        wann = f"geht am {datetime.fromisoformat(p['geplant']):%d.%m. um %H Uhr} online ⏰" if p.get("geplant") else "wartet auf deine Freigabe"
+        zeilen.append(f"• {'Reel' if p.get('video') else 'Beitrag'} {p['nr']} {wann}")
+    zeilen += [f"• {nr}: alter Beitrag noch online, löschen oder abhaken" for nr in dict.fromkeys(p["nr"] for p in zustand["loeschen"].values())]
+    return "📋 Das ist offen\n" + "\n".join(zeilen) if zeilen else "📋 Gerade ist nichts offen. Der nächste Vorschlag kommt von allein."
+
+
+def fahrzeug_auswahl():
+    """Die neuesten Fahrzeuge mit je einer Taste für Beitrag und Reel."""
+    autos = sorted((v for v in alle_fahrzeuge() if verfuegbar(v)), key=lambda v: v.get("vehicleCreatedAt") or "", reverse=True)[:10]
+    text = "🚗 Welches Fahrzeug?\n\n" + "\n".join(f"{v['internalNumber']}: {daten(v)['name']}, {eur(v['price'])}" for v in autos)
+    return (text + "\n\nEin anderes? Schreib zum Beispiel „Reel 21014“ oder „Beitrag 21014“.",
+            [[f"📷 Beitrag {v['internalNumber']}", f"🎬 Reel {v['internalNumber']}"] for v in autos] + [[MENUE]])
+
+
+def beitrag_auf_wunsch(nr, zustand):
+    if any(p["nr"] == nr for p in zustand["offen"].values()):  # sonst ginge ein schon freigegebener Termin verloren
+        meldung(f"Zu {nr} ist schon ein Vorschlag offen.", zustand)
+        return
+    v = next((v for v in alle_fahrzeuge() if v["internalNumber"] == nr and verfuegbar(v)), None)
+    if not v:
+        meldung(f"{nr} ist nicht als sofort lieferbar online oder nur für Gewerbe/Export.", zustand)
+        return
+    runden = [p.get("runde", 0) + 1 for p in zustand["gepostet"].values() if p["nr"] == nr]
+    try:
+        vorschlagen(v, zustand, runde=max(runden, default=0), wiederholung=bool(runden))
+    except Unvollstaendig as fehler:
+        meldung(str(fehler), zustand)
+
+
+def menue_befehl(text, zustand):
+    """Tasten aus dem Menü und die Befehle mit Schrägstrich. Meldet zurück, ob es einer war."""
+    if text.startswith("/"):
+        text = BEFEHLE.get(text[1:].split("@")[0].lower(), MENUE)
+    if wunsch := re.fullmatch(r"(?:📷\s*)?beitrag\s+(?:s\.?\s*)?(\d{4,6})", text, re.I):
+        beitrag_auf_wunsch(f"S.{wunsch[1]}", zustand)
+    elif text == MENUE or text.lower() in ("menü", "menu"):
+        offen = bool(zustand["offen"] or zustand["loeschen"])
+        meldung("Was möchtest du tun?", knoepfe=HAUPTMENUE + ([[ZURUECK]] if offen else []))
+    elif text == ZURUECK:
+        meldung("Hier sind die Tasten zur Freigabe. 👇", zustand)
+    elif text == BERICHT:
+        meldung(scout_befehl("Scout", zustand) or "Der Bericht ist gerade nicht verfügbar.", zustand)
+    elif text == KONTEN:
+        meldung((scout_befehl("Konten", zustand) or "Die Liste ist gerade nicht verfügbar.")
+                + "\n\nHinzufügen: „Konto @name“\nEntfernen: „Konto weg @name“", zustand)
+    elif text == OFFEN:
+        meldung(offen_text(zustand), zustand)
+    elif text == HILFE or text.lower() == "hilfe":
+        meldung(HILFETEXT, zustand)
+    elif text == PLAN:
+        meldung("📅 Die nächsten sieben Tage\n" + plan_text([v for v in alle_fahrzeuge() if verfuegbar(v)], zustand), zustand)
+    elif text == FAHRZEUG:
+        auswahl, knoepfe = fahrzeug_auswahl()
+        meldung(auswahl, knoepfe=knoepfe)
+    elif text == DREHBUCH:
+        import scout
+        titel = scout.drehbuch_titel(zustand)
+        meldung("📝 Welches Drehbuch? Die drei aus dem letzten Bericht stehen oben.",
+                knoepfe=[[f"📝 {x}" for x in titel[i:i + 2]] for i in range(0, len(titel), 2)] + [[MENUE]])
+    elif text.startswith("📝 "):
+        import scout
+        meldung(scout.drehbuch(text[2:].strip()) or "Dieses Drehbuch kenne ich nicht mehr.")
+    else:
+        return False
+    return True
+
+
+def menue_vorstellen(zustand):
+    """Richtet die Menütaste von Telegram ein und zeigt das Menü nach einer Änderung einmal."""
+    if zustand.get("menue") == MENUE_STAND or jetzt().hour < 8:
+        return
+    try:
+        tg("setMyCommands", commands=json.dumps([{"command": k, "description": re.sub(r"^\W+", "", b)} for k, b in BEFEHLE.items()]))
+        meldung("Neu: Du kannst mich jetzt über Tasten bedienen. 👇\nTippe auf ❓ Hilfe, dann zeige ich dir alles, was ich kann."
+                if not zustand["offen"] else "Neu: Du kannst mich jetzt über Tasten bedienen. Tippe unten auf „☰ Menü“. 👇", zustand)
+        zustand["menue"] = MENUE_STAND
+    except (RuntimeError, requests.RequestException) as fehler:
+        print(f"Menü: {grund_text(fehler)}")
+
+
 def antwort_verarbeiten(text, gesendet, zustand):
     aktion, _, nr = text.partition(" · ")
     aktion = POSTEN_ALT.get(aktion, aktion)
-    if wunsch := re.fullmatch(r"reel\s+(?:s\.?\s*)?(\d{4,6})", text, re.I):
+    if wunsch := re.fullmatch(r"(?:🎬\s*)?reel\s+(?:s\.?\s*)?(\d{4,6})", text, re.I):
         zustand["reelwunsch"] = f"S.{wunsch[1]}"
         meldung(f"🎬 Ich baue ein Reel zu S.{wunsch[1]}. Das dauert etwa zehn Minuten.")
+        return
+    try:
+        if menue_befehl(text, zustand):
+            return
+    except Exception as fehler:  # eine Auskunft darf den Lauf nie abbrechen
+        print(f"Menü: {grund_text(fehler)}")
+        meldung(f"Das hat gerade nicht geklappt: {grund_text(fehler)}\nBitte später noch einmal tippen.", zustand)
         return
     if auskunft := scout_befehl(text, zustand):
         meldung(auskunft)
@@ -1021,7 +1158,7 @@ def antwort_verarbeiten(text, gesendet, zustand):
     elif zustand["offen"] or zustand["loeschen"]:  # jede andere Nachricht holt weggedrückte Tasten zurück
         meldung("Hier sind die Tasten wieder. 👇", zustand)
     else:
-        meldung("Gerade ist nichts offen. Der nächste Vorschlag kommt von allein.")
+        meldung("Das habe ich nicht verstanden. Tippe auf eine der Tasten, unter ❓ Hilfe steht alles, was ich kann. 👇", zustand)
 
 
 def antworten(zustand, warten=0):
@@ -1047,13 +1184,15 @@ def antworten(zustand, warten=0):
 def auf_antwort_warten(zustand, wach):
     """Reagiert eine Zeit lang sofort und bleibt vor einer Postzeit wach, damit der Beitrag pünktlich kommt."""
     ende = time.time() + (WARTEN if wach else 0)
-    while zustand["offen"]:
+    spaetestens = time.time() + 3 * WARTEN  # der Lauf darf höchstens 130 Minuten dauern
+    while zustand["offen"] or time.time() < ende:
         geplante_posten(zustand)
         rest = naechste_postzeit(zustand)
         bald = rest is not None and rest <= VORLAUF
         if time.time() >= ende and not bald:
             break
-        antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50)
+        if antworten(zustand, warten=max(1, min(50, int(rest) + 1)) if bald else 50):
+            ende = max(ende, min(time.time() + WARTEN, spaetestens))
         if reelwunsch(zustand):
             ende = time.time() + WARTEN
         scout_lauf(zustand)
@@ -1071,6 +1210,7 @@ def main():
     sofort = [v for v in alle if verfuegbar(v)]
     aktuell = {v["internalNumber"]: v for v in sofort}
     facebook_nachholen(zustand, aktuell)
+    menue_vorstellen(zustand)
     da = antworten(zustand)  # er ist gerade am Handy, also danach noch kurz auf Antworten warten
     wunsch = env("FAHRZEUGNUMMER").upper()
     if wunsch.startswith("REEL "):
