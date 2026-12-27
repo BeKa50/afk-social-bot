@@ -64,7 +64,7 @@ function quittieren() {
 }
 async function auftrag(art, titel, daten = {}) {
   const a = { id: uuid(), zeit: Math.floor(Date.now() / 1000), wer: name, art, ...daten }
-  const w = { id: a.id, zeit: a.zeit, titel, ziel: daten.ziel || daten.nr || '' }
+  const w = { id: a.id, zeit: a.zeit, titel, ziel: daten.ziel || daten.nr || '', wann: art === 'planen' ? `${daten.tag}T${String(daten.stunde).padStart(2, '0')}` : '' }
   warten.push(w); merken('warten', warten); zeichnen()
   try {
     k ??= await schluesselAus(zugang)
@@ -116,12 +116,20 @@ const uhr = z => { const d = new Date(z * 1000), t = `${d.getFullYear()}-${Strin
 // Reels liegen neben der App: Von GitHub kommen sie nur als Download, und den spielt das iPhone nicht ab
 const reel = v => 'reels/' + encodeURIComponent(String(v).split('/').pop())
 const zeiten = () => [[0, 12], [0, 19], [1, 12], [1, 19]].filter(([d, z]) => d || z > new Date().getHours()).slice(0, 3)
+// Was fast zur selben Zeit schon online geht, auch wenn der Bot die Freigabe noch nicht bearbeitet hat
+const belegt = (t, z, id) => {
+  const nah = w => w && w.slice(0, 10) === t && Math.abs(+w.slice(11, 13) - z) < 2
+  const p = stand.offen.find(o => o.id !== id && (nah(warten.find(w => w.ziel === o.id && w.wann)?.wann) || (nah(o.geplant) && !warten.some(w => w.ziel === o.id && w.wann))))
+  return p?.name || ''
+}
+const naechste = id => [0, 1, 2, 3, 4, 5, 6].flatMap(d => [[d, 12], [d, 19]]).filter(([d, z]) => d || z > new Date().getHours()).find(([d, z]) => !belegt(heute(d), z, id)) || zeiten()[0]
+const wann = d => d < 2 ? ['heute', 'morgen'][d] : tag(heute(d))
 const foto = u => url(u) ? `<img src="${url(u)}" alt="" loading="lazy">` : ''
 const lauf = w => `<div class="lauf" role="status"><b>${esc(w.titel)}</b><p class="sub">${w.laeuft ? 'Der Bot arbeitet daran.' : 'Der Bot startet, das dauert meist ein paar Minuten.'} Du kannst die App schließen.</p></div>`
 
 const textVon = id => { const p = stand.offen.find(o => o.id === id), n = p && gewaehlt(p); return n == null ? p?.text ?? '' : p.varianten[n].text }
 function vorschlag(p) {
-  const w = laeuft(p.id), [d, z] = zeiten()[0]
+  const w = laeuft(p.id), [d, z] = naechste(p.id)
   const n = gewaehlt(p), va = n == null ? null : p.varianten[n], liste = va ? [va.bild, ...p.bilder.slice(1)] : p.bilder
   const auswahl = va && p.varianten.length > 1 ? `<div class="ab" role="group" aria-label="Titelbild wählen">${p.varianten.map((x, i) => `<button data-do="variante" data-i="${esc(p.id)}" data-n="${i}" aria-pressed="${i === n}"><b>${'AB'[i]}</b> ${esc(x.name)}</button>`).join('')}</div>` : ''
   const medien = p.video ? `<video src="${esc(reel(p.video))}" poster="${p.bilder[0] ? esc(datei(p.bilder[0])) : url(p.foto)}" controls playsinline preload="metadata"></video>`
@@ -129,7 +137,7 @@ function vorschlag(p) {
   const inhalt = s.edit === p.id
     ? `<label class="sub" for="cap">Werbetext</label><textarea id="cap"></textarea><p class="sub" style="margin-bottom:12px">Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben automatisch stehen.</p><div class="row"><button class="go" data-do="save" data-i="${esc(p.id)}">Text übernehmen</button><button class="alt" data-do="noedit">Abbrechen</button></div>`
     : `<p class="txt">${esc(va ? va.text : p.text)}</p><details><summary>Ganzen Beitragstext zeigen</summary><p>${esc(p.rest)}</p></details>` + (w ? lauf(w)
-      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${d ? 'morgen' : 'heute'}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button>${va ? `<button class="alt" data-do="stile" data-i="${esc(p.id)}">Andere Titelbilder</button>` : ''}</div>`)
+      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${wann(d)}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button>${va ? `<button class="alt" data-do="stile" data-i="${esc(p.id)}">Andere Titelbilder</button>` : ''}</div>`)
   return `<article class="post">${w ? '' : auswahl}<div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
 }
 function analyse() {
@@ -183,14 +191,18 @@ const V = {
 const B = {
   zeit(id) {
     const p = stand.offen.find(o => o.id === id); if (!p) return ''
-    const t = zeiten()
-    return `<h1>Wann soll es online gehen?</h1><p class="sub" style="margin:6px 0 16px">${esc(p.name)}</p><div class="stapel">${t.map(([d, z], i) => `<button class="${i ? 'alt' : 'go'}" data-do="planen" data-i="${esc(id)}" data-tag="${heute(d)}" data-std="${z}">${d ? 'Morgen' : 'Heute'} um ${z} Uhr</button>`).join('')}
+    const t = zeiten(), voll = t.map(([d, z]) => belegt(heute(d), z, id)), frei = voll.indexOf('')
+    return `<h1>Wann soll es online gehen?</h1><p class="sub" style="margin:6px 0 16px">${esc(p.name)}</p><div class="stapel">${t.map(([d, z], i) => `<button class="${i === frei ? 'go' : 'alt'}" data-do="planen" data-i="${esc(id)}" data-tag="${heute(d)}" data-std="${z}">${d ? 'Morgen' : 'Heute'} um ${z} Uhr${voll[i] ? ' (schon belegt)' : ''}</button>`).join('')}
 <details><summary>Anderer Tag oder andere Uhrzeit</summary><label for="wtag">Tag</label><input id="wtag" type="date" min="${heute()}" max="${heute(14)}" value="${heute(1)}"><label for="wstd">Uhrzeit</label><select id="wstd">${Array.from({ length: 12 }, (_, i) => i + 9).map(z => `<option value="${z}" ${z === 19 ? 'selected' : ''}>${z} Uhr</option>`).join('')}</select><button class="alt" style="width:100%" data-do="planen" data-i="${esc(id)}">Zu dieser Zeit posten</button></details>
 <button class="alt" data-do="frage" data-art="posten" data-i="${esc(id)}">Sofort posten</button><button data-do="zu">Abbrechen</button></div>`
   },
+  belegt([id, t, z]) {
+    const [d, n] = naechste(id)
+    return `<h1>Da ist schon etwas geplant</h1><p style="margin:8px 0 16px">${esc(belegt(t, z, id))} geht fast zur selben Zeit online. Zwei Beiträge kurz hintereinander nehmen sich gegenseitig Reichweite.</p><div class="stapel"><button class="go" data-do="planen" data-i="${esc(id)}" data-tag="${heute(d)}" data-std="${n}">Lieber ${wann(d)} um ${n} Uhr</button><button class="alt" data-do="planen" data-trotz="1" data-i="${esc(id)}" data-tag="${esc(t)}" data-std="${+z}">Trotzdem um ${+z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(id)}">Andere Zeit</button><button data-do="zu">Abbrechen</button></div>`
+  },
   frage([art, id]) {
     const p = [...stand.offen, ...stand.online, ...stand.alte].find(o => o.id === id); if (!p) return ''
-    const [t, u, j] = { ablehnen: ['Vorschlag ablehnen?', 'Der Bot schlägt dieses Fahrzeug dann nicht mehr von allein vor.', 'Ablehnen'], loeschen: ['Beitrag löschen?', 'Er verschwindet von Instagram und Facebook. Das lässt sich nicht rückgängig machen.', 'Endgültig löschen'], posten: ['Jetzt sofort posten?', 'Der Beitrag geht auf Instagram, als Story und auf Facebook online.', 'Ja, sofort posten'] }[art]
+    const [t, u, j] = { ablehnen: ['Vorschlag ablehnen?', p.nr?.includes(' + ') ? 'Genau diese Zusammenstellung kommt dann nicht wieder. Einzeln schlägt der Bot die Autos weiter vor.' : 'Der Bot schlägt dieses Fahrzeug dann nicht mehr von allein vor.', 'Ablehnen'], loeschen: ['Beitrag löschen?', 'Er verschwindet von Instagram und Facebook. Das lässt sich nicht rückgängig machen.', 'Endgültig löschen'], posten: ['Jetzt sofort posten?', 'Der Beitrag geht auf Instagram, als Story und auf Facebook online.', 'Ja, sofort posten'] }[art]
     return `<h1>${t}</h1><p class="sub" style="margin:6px 0 4px">${esc(p.name || p.nr)}</p><p style="margin-bottom:16px">${u}</p><div class="stapel"><button class="${art === 'posten' ? 'go' : 'weg'}" data-do="ja" data-art="${art}" data-i="${esc(id)}">${j}</button>${art === 'posten' ? `<button class="alt" data-do="ja" data-art="posten" data-ohne="1" data-i="${esc(id)}">Sofort, aber ohne Story</button>` : ''}<button data-do="zu">Abbrechen</button></div>`
   },
   autos: () => `<h1>Welches Fahrzeug?</h1><label class="sub" for="suche" style="display:block;margin-top:12px">Name oder Nummer</label><input id="suche" type="search" autocomplete="off"><ul class="list" id="autos"></ul><button class="alt" style="width:100%" data-do="zu">Schließen</button>`,
@@ -251,6 +263,7 @@ const F = {
   planen(d) {
     const t = d.tag || $('#wtag').value, z = +(d.std || $('#wstd').value)
     if (!t || new Date(`${t}T${String(z).padStart(2, '0')}:00`) <= new Date()) return toast('Dieser Zeitpunkt ist schon vorbei.')
+    if (!d.trotz && belegt(t, z, d.i)) return blatt('belegt', [d.i, t, z])
     blatt(); auftrag('planen', `Einplanen für ${tag(t)}, ${z} Uhr`, { ziel: d.i, tag: t, stunde: z, ...variante(d.i) })
   },
   ja(d) { blatt(); auftrag(d.art, { ablehnen: 'Vorschlag ablehnen', loeschen: 'Beitrag löschen', posten: 'Beitrag wird gepostet' }[d.art], { ziel: d.i, story: !d.ohne, ...(d.art === 'posten' ? variante(d.i) : {}) }) },
