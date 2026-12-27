@@ -1241,7 +1241,7 @@ def app_zeigen(zustand):
             offen.append(grund(p["nr"], p.get("stand") or {}) | {
                 "id": kennung, "text": text, "rest": rest, "bilder": p["bilder"], "video": p.get("video"), "geplant": p.get("geplant")})
         online = [grund(p["nr"], p.get("stand") or {}) | {"id": m, "link": p.get("link", ""), "datum": p.get("datum", ""),
-                                                           "facebook": bool(p.get("facebook"))}
+                                                           "facebook": p.get("facebook") or ("folgt" if m in zustand["facebook_offen"] else "")}
                   for m, p in zustand["gepostet"].items() if m not in zustand["loeschen"]]
         s = scout.vorbereiten(zustand)
         app.veroeffentlichen({
