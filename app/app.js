@@ -139,8 +139,8 @@ function vorschlag(p) {
   const inhalt = s.edit === p.id
     ? `<label class="sub" for="cap">Werbetext</label><textarea id="cap"></textarea><p class="sub" style="margin-bottom:12px">Preis, Verbrauch und Finanzierung sind Pflichtangaben und bleiben automatisch stehen.</p><div class="row"><button class="go" data-do="save" data-i="${esc(p.id)}">Text übernehmen</button><button class="alt" data-do="noedit">Abbrechen</button></div>`
     : `<p class="txt">${esc(va ? va.text : p.text)}</p><details><summary>Ganzen Beitragstext zeigen</summary><p>${esc(p.rest)}</p></details>` + (w ? lauf(w)
-      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${wann(d)}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button>${va ? `<button class="alt" data-do="stile" data-i="${esc(p.id)}">Andere Titelbilder</button>` : ''}</div>`)
-  return `<article class="post">${w ? '' : auswahl}<div class="pic">${medien}<span class="tag">${p.video ? 'Reel' : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
+      : `<div class="row"><button class="go" style="flex:1 0 100%" data-do="planen" data-i="${esc(p.id)}" data-tag="${heute(d)}" data-std="${z}">Freigeben für ${wann(d)}, ${z} Uhr</button><button class="alt" data-do="zeit" data-i="${esc(p.id)}">Andere Zeit</button><button class="alt" data-do="edit" data-i="${esc(p.id)}">Text ändern</button><button class="alt" data-do="frage" data-art="ablehnen" data-i="${esc(p.id)}">Ablehnen</button>${va ? `<button class="alt" data-do="stile" data-i="${esc(p.id)}">Andere Titelbilder</button>` : ''}${p.video || p.duell ? `<button class="alt" data-do="reelstil" data-i="${esc(p.id)}">${!p.duell ? 'Anderer Reel-Stil' : p.video ? 'Als Bilder' : 'Als Reel'}</button>` : ''}</div>`)
+  return `<article class="post">${w ? '' : auswahl}<div class="pic">${medien}<span class="tag">${p.video ? 'Reel' + (p.reelstil ? ': ' + esc(p.reelstil) : '') : p.bilder.length + ' Bilder'}</span></div><div><b>${esc(p.name)}</b><p class="price">${esc(p.preis)}</p>${inhalt}</div></article>`
 }
 function analyse() {
   const a = stand.analyst; if (!a) return ''
@@ -278,6 +278,7 @@ const F = {
   save(d) { const t = $('#cap').value.trim(); if (!t) return toast('Der Text ist leer.'); $('#cap').remove(); s.edit = s.entwurf = null; auftrag('text', 'Text übernehmen', { ziel: d.i, text: t, ...variante(d.i) }) },
   variante(d) { s.wahl[d.i] = +d.n; if (s.edit === d.i) { $('#cap')?.remove(); s.entwurf = null } zeichnen() },
   async stile(d) { if (await auftrag('stile', 'Andere Titelbilder', { ziel: d.i })) delete s.wahl[d.i] },
+  reelstil(d) { const p = vorschlagVon(d.i); auftrag('reelstil', !p?.duell ? 'Anderer Reel-Stil' : p.video ? 'Duell als Bilder' : 'Duell als Reel', { ziel: d.i }) },
   neu(d) { blatt(); auftrag('fahrzeug', `${d.reel ? 'Reel' : 'Beitrag'} zu ${d.nr} wird gebaut`, { nr: d.nr, reel: !!d.reel }) },
   bericht() { if (warten.some(w => w.ziel === 'bericht')) return go('zahlen'); auftrag('bericht', 'Neuer Bericht', { ziel: 'bericht' }) },
   skripte() { s.skript = null; go('reels') }, auf(d) { s.skript = d.i; zeichnen(true) },
