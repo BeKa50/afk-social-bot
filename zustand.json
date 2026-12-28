@@ -105,6 +105,53 @@
    "reelstil": "duell",
    "titel_ms": 1900,
    "geplant": "2026-12-28T19:00:00+01:00"
+  },
+  "1798455285": {
+   "nr": "S.21100",
+   "cap": "📅 Macht jede Woche mit: VW Passat Variant.\nMit dabei: Abstandstempomat und Rückfahrkamera.\n\nEZ 25.08.2025 · 58.700 km · 150 PS · Automatik\nBarpreis: 23.990,- €, inkl. 19% MwSt.\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21100\n\n#afk_automobile #VW #PassatVariant #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,3 l/100km · CO₂ komb.: 121 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 253,01 € · Laufzeit 36 Monate · Anzahlung 4.798,00 € · Nettodarlehensbetrag 19.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 13.194,51 € · Gesamtbetrag 22.034,05 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "📅 Macht jede Woche mit: VW Passat Variant.\nMit dabei: Abstandstempomat und Rückfahrkamera.\n\nEZ 25.08.2025 · 58.700 km · 150 PS · Automatik\nBarpreis: 23.990,- €, inkl. 19% MwSt.\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/VW/VW-Passat-Variant-1-5-eTSI-DSG-ACC-RF/S.21100/\n\n#afk_automobile #VW #PassatVariant #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,3 l/100km · CO₂ komb.: 121 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 253,01 € · Laufzeit 36 Monate · Anzahlung 4.798,00 € · Nettodarlehensbetrag 19.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 13.194,51 € · Gesamtbetrag 22.034,05 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S21100-1798455271-woche.jpg",
+    "bilder/S21100-1798455271-2.jpg",
+    "bilder/S21100-1798455271-3.jpg"
+   ],
+   "status": "bilder/S21100-1798455271-status.jpg",
+   "stand": {
+    "Preis": "23.990,- €",
+    "UPE": "",
+    "Finanzierung": "253,01 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "VW Passat Variant 1.5 eTSI DSG | ACC | RF-KAMERA",
+    "Erstzulassung": "25.08.2025",
+    "Kilometerstand": "58.700 km",
+    "Leistung": "150 PS",
+    "Getriebe": "Automatik",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "Diabasgrau Metallic",
+    "Besteuerung": "inkl. 19% MwSt.",
+    "Verbrauch": "WLTP komb.: 5,3 l/100km · CO₂ komb.: 121 g/km · CO₂-Klasse: D",
+    "Beschreibung": "37313e1b70cd",
+    "Ausstattung": "f68af00df80c"
+   },
+   "fotos": 9,
+   "runde": 0,
+   "wiederholung": false,
+   "nachrichten": [],
+   "whatsapp": [],
+   "varianten": [
+    {
+     "stil": "woche",
+     "name": "Woche",
+     "bild": "bilder/S21100-1798455271-woche.jpg",
+     "text": "📅 Macht jede Woche mit: VW Passat Variant.\nMit dabei: Abstandstempomat und Rückfahrkamera."
+    },
+    {
+     "stil": "chat",
+     "name": "Chat",
+     "bild": "bilder/S21100-1798455271-chat.jpg",
+     "text": "💬 Nur mal schauen, hat er gesagt: VW Passat Variant.\nMit dabei: Abstandstempomat und Rückfahrkamera."
+    }
+   ],
+   "wahl": 0
   }
  },
  "abgelehnt": [
@@ -214,7 +261,7 @@
  "instagram_seit": "2026-12-27",
  "tag": {
   "datum": "2026-12-28",
-  "anzahl": 0,
+  "anzahl": 1,
   "zeiten": [
    12,
    19
@@ -625,5 +672,8 @@
  "musik_verlauf": [
   "weiter"
  ],
- "wochenplan": "2026-12-28"
+ "wochenplan": "2026-12-28",
+ "stil_verlauf": [
+  "woche"
+ ]
 }
