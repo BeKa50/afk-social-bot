@@ -126,6 +126,47 @@
    "runde": 0,
    "stil": "woche",
    "facebook": "1479317731940444_122094832875610421"
+  },
+  "18214522033369868": {
+   "nr": "S.21028 + S.21077",
+   "link": "https://www.instagram.com/reel/DhgGJuaItyt/",
+   "stand": {
+    "Bezeichnung": "Duell: VW Tiguan oder CUPRA Ateca",
+    "Preis": "ab 28.490,- €",
+    "Autos": {
+     "S.21028": {
+      "Preis": "28.490,- €",
+      "Finanzierung": "305,00 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "VW Tiguan 2.0 TDI DSG | LIFE | AHK SCHWENKBAR | ACC",
+      "Erstzulassung": "05.06.2024",
+      "Kilometerstand": "34.300 km",
+      "Leistung": "150 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,5 l/100km · CO₂ komb.: 145 g/km · CO₂-Klasse: E"
+     },
+     "S.21077": {
+      "Preis": "29.490,- €",
+      "Finanzierung": "315,00 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "CUPRA Ateca 1.5 TSI DSG ACT | AHK SCHWENK | 5J-GARANTIE",
+      "Erstzulassung": "23.02.2026",
+      "Kilometerstand": "18.950 km",
+      "Leistung": "150 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 6,8 l/100km · CO₂ komb.: 154 g/km · CO₂-Klasse: E"
+     }
+    }
+   },
+   "datum": "2026-12-28",
+   "stunde": 19,
+   "fotos": null,
+   "runde": 4,
+   "nrn": [
+    "S.21028",
+    "S.21077"
+   ],
+   "facebook": "1190830877204813"
   }
  },
  "zurueckgestellt": {},
