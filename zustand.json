@@ -213,9 +213,10 @@
  "loeschen": {},
  "instagram_seit": "2026-12-27",
  "tag": {
-  "datum": "2026-12-27",
-  "anzahl": 1,
+  "datum": "2026-12-28",
+  "anzahl": 0,
   "zeiten": [
+   12,
    19
   ]
  },
@@ -497,5 +498,6 @@
  "archiv": {},
  "musik_verlauf": [
   "weiter"
- ]
+ ],
+ "wochenplan": "2026-12-28"
 }
