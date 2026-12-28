@@ -275,15 +275,15 @@
    "lidlde": 0,
    "dm_deutschland": 0,
    "hornbach_de": 0,
-   "obi_de": 0
+   "obi_de": 1
   },
   "werte": {
    "autolandalthoff": {
-    "tag": "2026-12-27",
+    "tag": "2026-12-28",
     "m": {}
    },
    "autohaus_bleuel": {
-    "tag": "2026-12-27",
+    "tag": "2026-12-28",
     "m": {
      "frage": [
       3,
@@ -303,7 +303,7 @@
      ],
      "preis": [
       1,
-      -0.35
+      -0.36
      ],
      "innen": [
       1,
@@ -324,7 +324,7 @@
     }
    },
    "autohaus_arnold.korbach": {
-    "tag": "2026-12-27",
+    "tag": "2026-12-28",
     "m": {}
    },
    "autohauskuehl": {
@@ -422,16 +422,132 @@
       0.0
      ]
     }
+   },
+   "bvg_weilwirdichlieben": {
+    "tag": "2026-12-28",
+    "m": {
+     "preis": [
+      1,
+      0.06
+     ],
+     "innen": [
+      1,
+      2.19
+     ],
+     "frage": [
+      2,
+      -0.95
+     ],
+     "vergleich": [
+      1,
+      -0.27
+     ]
+    }
+   },
+   "lidlde": {
+    "tag": "2026-12-28",
+    "m": {
+     "frage": [
+      5,
+      -2.71
+     ],
+     "alltag": [
+      4,
+      -1.67
+     ],
+     "optik": [
+      1,
+      -0.18
+     ],
+     "vergleich": [
+      1,
+      -1.7
+     ],
+     "preis": [
+      1,
+      -1.79
+     ]
+    }
+   },
+   "dm_deutschland": {
+    "tag": "2026-12-28",
+    "m": {
+     "frage": [
+      4,
+      -2.7
+     ],
+     "humor": [
+      3,
+      -2.99
+     ],
+     "farbe": [
+      2,
+      -1.4
+     ],
+     "optik": [
+      1,
+      0.01
+     ],
+     "vergleich": [
+      1,
+      0.56
+     ]
+    }
+   },
+   "hornbach_de": {
+    "tag": "2026-12-28",
+    "m": {
+     "frage": [
+      5,
+      -1.23
+     ],
+     "vergleich": [
+      4,
+      -0.88
+     ],
+     "humor": [
+      1,
+      -0.46
+     ]
+    }
+   },
+   "obi_de": {
+    "m": {},
+    "tag": ""
    }
   },
   "eigene": {},
   "ideen": [
+   {
+    "konto": "lidlde",
+    "faktor": 5,
+    "titel": "Ganz Deutschland sucht seinen Zwilling. 👀",
+    "link": "https://www.instagram.com/reel/DhDBUrUgiX8/",
+    "tag": "2026-12-17",
+    "neu": true
+   },
+   {
+    "konto": "dm_deutschland",
+    "faktor": 5,
+    "titel": "Psst: Vielleicht gehörst Du zu den Ersten, die die neuen Produkte von…",
+    "link": "https://www.instagram.com/reel/DhH_evoIlvn/",
+    "tag": "2026-12-19",
+    "neu": true
+   },
    {
     "konto": "autohaus_bleuel",
     "faktor": 5,
     "titel": "Passenger-Princess-Ausbildung für den Macker: So wird er endlich erzo…",
     "link": "https://www.instagram.com/reel/Df9oomYuyva/",
     "tag": "2026-11-20",
+    "neu": true
+   },
+   {
+    "konto": "bvg_weilwirdichlieben",
+    "faktor": 5,
+    "titel": "U du fröhliche! Am 18.12 öffnet unser Verspäti mit Fundbüro-Schätzen,…",
+    "link": "https://www.instagram.com/reel/Dg0FPlyB-EI/",
+    "tag": "2026-12-11",
     "neu": true
    },
    {
@@ -449,46 +565,51 @@
     "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
     "tag": "2026-12-01",
     "neu": true
-   },
-   {
-    "konto": "edeka",
-    "faktor": 5,
-    "titel": "Wer möchte derceddo​ Squishy-Bestie sein? 👉👈🥹",
-    "link": "https://www.instagram.com/reel/DhBafvgAN6J/",
-    "tag": "2026-12-16",
-    "neu": false
    }
   ],
   "gewichte": {
-   "farbe": 1.01,
+   "farbe": 0.95,
    "zahl": 1.01,
-   "innen": 1.17,
+   "innen": 1.32,
    "pov": 1.1,
-   "frage": 1.1,
-   "chat": 1.0,
-   "woche": 0.96,
-   "preis": 0.86,
-   "seite": 0.86
+   "frage": 0.96,
+   "chat": 0.87,
+   "woche": 0.9,
+   "preis": 0.82,
+   "seite": 0.87,
+   "vergleich": 0.9
   },
   "muster": {
    "frage": [
-    27,
-    1.13
+    43,
+    0.96
    ],
    "humor": [
-    5,
-    1.0
+    9,
+    0.77
    ],
    "farbe": [
-    6,
-    1.02
+    8,
+    0.9
    ],
    "preis": [
+    8,
+    0.66
+   ],
+   "optik": [
     6,
-    0.71
+    0.72
+   ],
+   "alltag": [
+    8,
+    0.81
+   ],
+   "vergleich": [
+    7,
+    0.8
    ]
   },
-  "tag": "2026-12-27"
+  "tag": "2026-12-28"
  },
  "vergleiche": [
   {
