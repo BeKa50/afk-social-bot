@@ -1,6 +1,56 @@
 {
  "offset": 628582837,
- "offen": {},
+ "offen": {
+  "1798539981": {
+   "nr": "S.20990",
+   "cap": "👀 Nie wieder das Auto suchen: Opel Mokka in Blau.\nMit dabei: Abstandstempomat, Rückfahrkamera und Navi.\n\nEZ 25.06.2024 · 21.950 km · 136 PS · Schaltgetriebe\nBarpreis: 16.970,- €, inkl. 19% MwSt.\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.20990\n\n#afk_automobile #Opel #Mokka #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,5 l/100km · CO₂ komb.: 124 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 189,00 € · Laufzeit 36 Monate · Anzahlung 3.578,00 € · Nettodarlehensbetrag 14.312,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 9.839,50 € · Gesamtbetrag 16.432,02 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Santander Consumer Bank AG\nKreditgeber: Santander Consumer Bank AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "👀 Nie wieder das Auto suchen: Opel Mokka in Blau.\nMit dabei: Abstandstempomat, Rückfahrkamera und Navi.\n\nEZ 25.06.2024 · 21.950 km · 136 PS · Schaltgetriebe\nBarpreis: 16.970,- €, inkl. 19% MwSt.\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/Opel/Opel-Mokka-1-2-DI-Turbo-GS-LINE/S.20990/\n\n#afk_automobile #Opel #Mokka #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 5,5 l/100km · CO₂ komb.: 124 g/km · CO₂-Klasse: D\n\n² Finanzierungsbeispiel: monatliche Rate 189,00 € · Laufzeit 36 Monate · Anzahlung 3.578,00 € · Nettodarlehensbetrag 14.312,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 9.839,50 € · Gesamtbetrag 16.432,02 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Santander Consumer Bank AG\nKreditgeber: Santander Consumer Bank AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S20990-1798539957-farbe.jpg",
+    "bilder/S20990-1798539957-2.jpg",
+    "bilder/S20990-1798539957-3.jpg",
+    "bilder/S20990-1798539957-4.jpg",
+    "bilder/S20990-1798539957-5.jpg"
+   ],
+   "status": "bilder/S20990-1798539957-status.jpg",
+   "stand": {
+    "Preis": "16.970,- €",
+    "UPE": "",
+    "Finanzierung": "189,00 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "Opel Mokka 1.2 DI Turbo | GS LINE | NAVI | ACC | RFK",
+    "Erstzulassung": "25.06.2024",
+    "Kilometerstand": "21.950 km",
+    "Leistung": "136 PS",
+    "Getriebe": "Schaltgetriebe",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "LACKIERUNG VOLTAIC BLUE MET/TYP AUSSENVERKLEIDUNG METALLIC-LACKIERUNG",
+    "Besteuerung": "inkl. 19% MwSt.",
+    "Verbrauch": "WLTP komb.: 5,5 l/100km · CO₂ komb.: 124 g/km · CO₂-Klasse: D",
+    "Beschreibung": "a2b7426a5ec6",
+    "Ausstattung": "90df6406ef08"
+   },
+   "fotos": 36,
+   "runde": 0,
+   "wiederholung": false,
+   "nachrichten": [],
+   "whatsapp": [],
+   "varianten": [
+    {
+     "stil": "farbe",
+     "name": "Farbe",
+     "bild": "bilder/S20990-1798539957-farbe.jpg",
+     "text": "👀 Nie wieder das Auto suchen: Opel Mokka in Blau.\nMit dabei: Abstandstempomat, Rückfahrkamera und Navi."
+    },
+    {
+     "stil": "innen",
+     "name": "Innenraum",
+     "bild": "bilder/S20990-1798539957-innen.jpg",
+     "text": "🛋️ Dein neuer Lieblingsplatz wartet: Opel Mokka.\nMit dabei: Abstandstempomat, Rückfahrkamera und Navi."
+    }
+   ],
+   "wahl": 0
+  }
+ },
  "abgelehnt": [
   "S.21107"
  ],
@@ -175,7 +225,7 @@
  "instagram_seit": "2026-12-27",
  "tag": {
   "datum": "2026-12-29",
-  "anzahl": 0,
+  "anzahl": 1,
   "zeiten": [
    12,
    19
@@ -573,7 +623,8 @@
  "wochenplan": "2026-12-28",
  "stil_verlauf": [
   "woche",
-  "woche"
+  "woche",
+  "farbe"
  ],
  "stil_wahl": {
   "woche": [
