@@ -1,6 +1,43 @@
 {
  "offset": 628582837,
- "offen": {},
+ "offen": {
+  "1798563136": {
+   "nr": "S.21099",
+   "cap": "🧳 Einpacken, einsteigen, losfahren: BMW 318.\nMit dabei: Head-up-Display, Rückfahrkamera und adaptives LED-Licht.\n\nEZ 05.08.2024 · 91.200 km · 156 PS · Automatik\nBarpreis: 21.490,- €, inkl. 19% MwSt.\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21099\n\n#afk_automobile #BMW #318 #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 6,8 l/100km · CO₂ komb.: 153 g/km · CO₂-Klasse: E\n\n² Finanzierungsbeispiel: monatliche Rate 227,00 € · Laufzeit 36 Monate · Anzahlung 4.297,99 € · Nettodarlehensbetrag 17.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 11.819,50 € · Gesamtbetrag 19.738,57 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "🧳 Einpacken, einsteigen, losfahren: BMW 318.\nMit dabei: Head-up-Display, Rückfahrkamera und adaptives LED-Licht.\n\nEZ 05.08.2024 · 91.200 km · 156 PS · Automatik\nBarpreis: 21.490,- €, inkl. 19% MwSt.\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/BMW/BMW-318-i-Aut-G21-FACELIFT-HUD/S.21099/\n\n#afk_automobile #BMW #318 #Gebrauchtfahrzeug #Straubing\n\nWLTP komb.: 6,8 l/100km · CO₂ komb.: 153 g/km · CO₂-Klasse: E\n\n² Finanzierungsbeispiel: monatliche Rate 227,00 € · Laufzeit 36 Monate · Anzahlung 4.297,99 € · Nettodarlehensbetrag 17.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 11.819,50 € · Gesamtbetrag 19.738,57 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S21099-1798563042-frage.jpg",
+    "bilder/S21099-1798563042-2.jpg",
+    "bilder/S21099-1798563042-3.jpg",
+    "bilder/S21099-1798563042-4.jpg"
+   ],
+   "status": "bilder/S21099-1798563042-status.jpg",
+   "stand": {
+    "Preis": "21.490,- €",
+    "UPE": "",
+    "Finanzierung": "227,00 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "BMW 318 i Aut G21 FACELIFT | HUD | RFK | ADAPTIV LED",
+    "Erstzulassung": "05.08.2024",
+    "Kilometerstand": "91.200 km",
+    "Leistung": "156 PS",
+    "Getriebe": "Automatik",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "SKYSCRAPER GRAU METALLIC",
+    "Besteuerung": "inkl. 19% MwSt.",
+    "Verbrauch": "WLTP komb.: 6,8 l/100km · CO₂ komb.: 153 g/km · CO₂-Klasse: E",
+    "Beschreibung": "9b690cf9cf99",
+    "Ausstattung": "ab3bdd6f811f"
+   },
+   "fotos": 37,
+   "runde": 0,
+   "wiederholung": false,
+   "nachrichten": [],
+   "whatsapp": [],
+   "video": "https://github.com/BeKa50/afk-social-bot/releases/download/reels/S21099-1798563104.mp4",
+   "reelstil": "gruende",
+   "titel_ms": 1700
+  }
+ },
  "abgelehnt": [
   "S.21107"
  ],
@@ -201,7 +238,7 @@
  "instagram_seit": "2026-12-27",
  "tag": {
   "datum": "2026-12-29",
-  "anzahl": 1,
+  "anzahl": 2,
   "zeiten": [
    12,
    19
@@ -599,7 +636,8 @@
  ],
  "archiv": {},
  "musik_verlauf": [
-  "weiter"
+  "weiter",
+  "sonne"
  ],
  "wochenplan": "2026-12-28",
  "stil_verlauf": [
@@ -625,5 +663,8 @@
    1,
    0
   ]
- }
+ },
+ "reel_verlauf": [
+  "gruende"
+ ]
 }
