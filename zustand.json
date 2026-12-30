@@ -291,11 +291,11 @@
   },
   "werte": {
    "autolandalthoff": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-30",
     "m": {}
    },
    "autohaus_bleuel": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-30",
     "m": {
      "frage": [
       3,
@@ -315,7 +315,7 @@
      ],
      "preis": [
       1,
-      -0.33
+      -0.31
      ],
      "innen": [
       1,
@@ -336,11 +336,11 @@
     }
    },
    "autohaus_arnold.korbach": {
-    "tag": "2026-12-28",
+    "tag": "2026-12-30",
     "m": {}
    },
    "autohauskuehl": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-30",
     "m": {
      "preis": [
       2,
@@ -432,90 +432,86 @@
     }
    },
    "bvg_weilwirdichlieben": {
-    "tag": "2026-12-28",
+    "tag": "2026-12-30",
     "m": {
      "preis": [
       1,
-      0.06
+      0.19
      ],
      "innen": [
       1,
-      2.19
+      2.28
      ],
      "frage": [
       2,
-      -0.95
+      -0.79
      ],
      "vergleich": [
       1,
-      -0.27
+      -0.19
      ]
     }
    },
    "lidlde": {
-    "tag": "2026-12-28",
+    "tag": "2026-12-30",
     "m": {
+     "preis": [
+      2,
+      -0.41
+     ],
      "frage": [
-      5,
-      -2.71
+      6,
+      -2.37
+     ],
+     "innen": [
+      1,
+      -1.92
      ],
      "alltag": [
       4,
-      -1.67
+      -1.6
      ],
      "optik": [
       1,
-      -0.18
+      -0.19
      ],
      "vergleich": [
       1,
-      -1.7
-     ],
-     "preis": [
-      1,
-      -1.79
+      -1.68
      ]
     }
    },
    "dm_deutschland": {
-    "tag": "2026-12-28",
+    "tag": "2026-12-30",
     "m": {
      "frage": [
       4,
-      -2.7
+      -2.63
      ],
      "humor": [
-      3,
-      -2.99
+      2,
+      -2.08
      ],
      "farbe": [
       2,
-      -1.4
+      -1.38
      ],
      "optik": [
       1,
-      0.01
-     ],
-     "vergleich": [
-      1,
-      0.56
+      -0.01
      ]
     }
    },
    "hornbach_de": {
-    "tag": "2026-12-28",
+    "tag": "2026-12-30",
     "m": {
      "frage": [
-      5,
-      -1.23
+      4,
+      -1.12
      ],
      "vergleich": [
-      4,
-      -0.88
-     ],
-     "humor": [
-      1,
-      -0.46
+      3,
+      -0.79
      ]
     }
    }
@@ -523,11 +519,19 @@
   "eigene": {},
   "ideen": [
    {
-    "konto": "ikeadeutschland",
+    "konto": "lidlde",
     "faktor": 5,
-    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
-    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
-    "tag": "2026-12-07",
+    "titel": "Damit morgen alles easy läuft, beachtet bitte folgendes:",
+    "link": "https://www.instagram.com/p/DhIq1J8Dl9u/",
+    "tag": "2026-12-19",
+    "neu": true
+   },
+   {
+    "konto": "dm_deutschland",
+    "faktor": 5,
+    "titel": "Psst: Vielleicht gehörst Du zu den Ersten, die die neuen Produkte von…",
+    "link": "https://www.instagram.com/reel/DhH_evoIlvn/",
+    "tag": "2026-12-19",
     "neu": true
    },
    {
@@ -539,66 +543,58 @@
     "neu": true
    },
    {
+    "konto": "bvg_weilwirdichlieben",
+    "faktor": 5,
+    "titel": "U du fröhliche! Am 18.12 öffnet unser Verspäti mit Fundbüro-Schätzen,…",
+    "link": "https://www.instagram.com/reel/Dg0FPlyB-EI/",
+    "tag": "2026-12-11",
+    "neu": true
+   },
+   {
+    "konto": "ikeadeutschland",
+    "faktor": 5,
+    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
+    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
+    "tag": "2026-12-07",
+    "neu": true
+   },
+   {
     "konto": "sixt",
     "faktor": 5,
     "titel": "…we got you covered! 🔥 porsche",
     "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
     "tag": "2026-12-01",
     "neu": true
-   },
-   {
-    "konto": "edeka",
-    "faktor": 5,
-    "titel": "Wer möchte derceddo​ Squishy-Bestie sein? 👉👈🥹",
-    "link": "https://www.instagram.com/reel/DhBafvgAN6J/",
-    "tag": "2026-12-16",
-    "neu": false
-   },
-   {
-    "konto": "lidlde",
-    "faktor": 5,
-    "titel": "Ganz Deutschland sucht seinen Zwilling. 👀",
-    "link": "https://www.instagram.com/reel/DhDBUrUgiX8/",
-    "tag": "2026-12-17",
-    "neu": true
-   },
-   {
-    "konto": "dm_deutschland",
-    "faktor": 5,
-    "titel": "Psst: Vielleicht gehörst Du zu den Ersten, die die neuen Produkte von…",
-    "link": "https://www.instagram.com/reel/DhH_evoIlvn/",
-    "tag": "2026-12-19",
-    "neu": true
    }
   ],
   "gewichte": {
    "farbe": 0.9,
    "zahl": 1.01,
-   "innen": 1.32,
+   "innen": 1.16,
    "pov": 1.1,
-   "frage": 0.97,
-   "chat": 0.87,
-   "woche": 0.89,
-   "preis": 0.81,
+   "frage": 0.98,
+   "chat": 0.91,
+   "woche": 0.9,
+   "preis": 0.87,
    "seite": 0.82,
-   "vergleich": 1.07
+   "vergleich": 1.06
   },
   "muster": {
    "frage": [
     42,
-    0.96
+    0.97
    ],
    "humor": [
-    9,
-    0.77
+    7,
+    0.82
    ],
    "farbe": [
     7,
     0.81
    ],
    "preis": [
-    7,
-    0.63
+    8,
+    0.76
    ],
    "optik": [
     5,
@@ -609,11 +605,11 @@
     0.79
    ],
    "vergleich": [
-    10,
+    8,
     1.13
    ]
   },
-  "tag": "2026-12-29"
+  "tag": "2026-12-30"
  },
  "vergleiche": [
   {
