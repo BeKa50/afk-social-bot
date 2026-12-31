@@ -244,6 +244,48 @@
    "runde": 0,
    "stil": "zahl",
    "facebook": "1479317731940444_122096637261610421"
+  },
+  "18125239067085394": {
+   "nr": "S.21011 + S.21100",
+   "link": "https://www.instagram.com/p/DhnEjiwjVkd/",
+   "stand": {
+    "Bezeichnung": "Duell: VW Tiguan oder VW Passat Variant",
+    "Preis": "ab 23.480,- €",
+    "Autos": {
+     "S.21011": {
+      "Preis": "23.480,- €",
+      "Finanzierung": "251,99 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "VW Tiguan 2.0 TDI DSG | LIFE | NAVI | RF-KAMERA",
+      "Erstzulassung": "09.03.2022",
+      "Kilometerstand": "94.450 km",
+      "Leistung": "150 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,5 l/100km · CO₂ komb.: 143 g/km · CO₂-Klasse: E"
+     },
+     "S.21100": {
+      "Preis": "23.990,- €",
+      "Finanzierung": "253,01 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "VW Passat Variant 1.5 eTSI DSG | ACC | RF-KAMERA",
+      "Erstzulassung": "25.08.2025",
+      "Kilometerstand": "58.700 km",
+      "Leistung": "150 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,3 l/100km · CO₂ komb.: 121 g/km · CO₂-Klasse: D"
+     }
+    }
+   },
+   "datum": "2026-12-31",
+   "stunde": 12,
+   "fotos": null,
+   "runde": 0,
+   "nrn": [
+    "S.21011",
+    "S.21100"
+   ],
+   "stil": "karten",
+   "facebook": "1479317731940444_122097169611610421"
   }
  },
  "zurueckgestellt": {},
@@ -667,7 +709,8 @@
   "farbe",
   "farbe",
   "zahl",
-  "zahl"
+  "zahl",
+  "karten"
  ],
  "stil_wahl": {
   "woche": [
@@ -693,6 +736,14 @@
   "frage": [
    1,
    0
+  ],
+  "duell": [
+   1,
+   0
+  ],
+  "karten": [
+   1,
+   1
   ]
  },
  "reel_verlauf": [
