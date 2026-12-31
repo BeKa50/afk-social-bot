@@ -7,6 +7,7 @@ from datetime import datetime
 from math import log2
 from statistics import median
 import requests
+import haken
 import scout
 import stile
 
@@ -70,7 +71,9 @@ def eigene(zustand, ig, ich):
     beitraege = []
     for b in reif(ig("GET", f"{ich}/media", fields="id,caption,media_product_type,timestamp", limit=30)["data"])[:20]:
         try:
-            beitraege.append({**b, "aufrufe": scout.werte(ig, b).get("views", 0)})
+            zahlen = scout.werte(ig, b)
+            beitraege.append({**b, "aufrufe": zahlen.get("views", 0)})
+            haken.messen(zustand, b["id"], zahlen)
         except (RuntimeError, KeyError, IndexError):
             continue
     _, einzeln = messen(beitraege, lambda b: b["aufrufe"])
@@ -150,9 +153,9 @@ def fuer_app(zustand):
     if not a.get("tag"):
         return None
     laeuft = sorted(((NAMEN[m], f, n) for m, (n, f) in a.get("muster", {}).items()), key=lambda x: x[1], reverse=True)
-    g = a.get("gewichte", {})
+    g, einstieg = a.get("gewichte", {}), haken.beste(zustand)
     return {"tag": a["tag"], "konten": sum(bool(w.get("tag")) for w in a.get("werte", {}).values()),
             "muster": [{"name": n, "faktor": f, "anzahl": z} for n, f, z in laeuft],
-            "oefter": [STILNAMEN[s] for s in sorted(g, key=g.get, reverse=True) if g[s] >= 1.08][:3],
+            "oefter": [STILNAMEN[s] for s in sorted(g, key=g.get, reverse=True) if g[s] >= 1.08][:3] + ([f"Reels mit dem Einstieg „{einstieg}“"] if einstieg else []),
             "seltener": [STILNAMEN[s] for s in sorted(g, key=g.get) if g[s] <= .92][:3],
             "ideen": a.get("ideen", [])[:4]}

@@ -570,9 +570,10 @@ def reel_datei(nr):
 
 
 def reel_bauen(v, zustand, runde=0, ohne=()):
-    """Fertiges Reel als (Datei, Adresse, Stil) oder None, wenn es für dieses Fahrzeug nicht geht. Klappt ein Stil nicht, kommt der nächste."""
+    """Fertiges Reel als (Datei, Adresse, Stil, Einstieg) oder None, wenn es für dieses Fahrzeug nicht geht. Klappt ein Stil nicht, kommt der nächste."""
     nr, grund = v["internalNumber"], "kein passender Stil"
     try:
+        import haken
         import klang
         import reelstile  # erst hier, damit ein Fehler im Videoteil nie die normalen Beiträge stört
         d = daten(v)
@@ -582,14 +583,16 @@ def reel_bauen(v, zustand, runde=0, ohne=()):
             try:
                 datei = reel_datei(nr)
                 musik = klang.waehlen(stil, zustand)
+                einstieg, text = haken.waehlen(stil, [v], haken.werte(v, d), zustand, runde)
                 if stil == "studio":
                     import reel
-                    reel.reel_erzeugen(v, d, ausstattung(d), datei, runde, musik)
+                    reel.reel_erzeugen(v, d, ausstattung(d), datei, runde, musik, text)
                 else:
-                    reelstile.aufnehmen(getattr(reelstile, stil)(v, d, ausstattung(d), fotos, weiss, runde), datei, musik)
+                    reelstile.aufnehmen(getattr(reelstile, stil)(v, d, ausstattung(d), fotos, weiss, runde, text), datei, musik)
                 adresse = video_ablegen(datei)
                 zustand["reel_verlauf"] = (zustand.get("reel_verlauf", []) + [stil])[-8:]
-                return datei, adresse, stil
+                haken.merken(zustand, stil, einstieg)
+                return datei, adresse, stil, einstieg
             except Exception as fehler:
                 print(f"Reel {nr}, Stil {stil}: {fehler!r}")
                 grund = grund_text(fehler)
@@ -601,29 +604,33 @@ def reel_bauen(v, zustand, runde=0, ohne=()):
 
 
 def duell_reel(k, zustand, runde=0):
-    """Das Reel zu einem Duell als (Datei, Adresse, Stil) oder None."""
+    """Das Reel zu einem Duell als (Datei, Adresse, Stil, Einstieg) oder None."""
     nr = vergleich.name(k)
     try:
+        import haken
         import klang
         import reelstile
+        einstieg, text = haken.waehlen("duell", k["autos"], haken.duell_werte(k["autos"]), zustand, runde)
         fotos, weiss = zip(*(stile.fotos_ordnen(v, foto_laden) for v in k["autos"]))
         datei = reel_datei(nr)
-        reelstile.aufnehmen(reelstile.duell(k["autos"], [daten(v) for v in k["autos"]], fotos, weiss, vergleich.teams(k["autos"], runde), runde),
+        reelstile.aufnehmen(reelstile.duell(k["autos"], [daten(v) for v in k["autos"]], fotos, weiss, vergleich.teams(k["autos"], runde), runde, text),
                             datei, klang.waehlen("duell", zustand))
-        return datei, video_ablegen(datei), "duell"
+        adresse = video_ablegen(datei)
+        haken.merken(zustand, "duell", einstieg)
+        return datei, adresse, "duell", einstieg
     except Exception as fehler:
         print(f"Duell-Reel {nr}: {fehler!r}")
 
 
 def reel_eintragen(post, video):
     import reelstile
-    post.update(video=video[1], reelstil=video[2], titel_ms=reelstile.TITELBILD[video[2]])
+    post.update(video=video[1], reelstil=video[2], haken=[video[2], video[3]], titel_ms=reelstile.TITELBILD[video[2]])
 
 
 def reelstil_wechseln(post, zustand):
     """Ein Reel bekommt einen anderen Stil, ein Duell wechselt zwischen Bildern und Reel."""
     if post.get("nrn") and post.get("video"):
-        for feld in ("video", "reelstil", "titel_ms"):
+        for feld in ("video", "reelstil", "titel_ms", "haken"):
             post.pop(feld, None)
         return "Das Duell ist wieder ein Beitrag mit Bildern."
     aktuell = verfuegbare()
@@ -1332,6 +1339,8 @@ def freigeben(post, kennung, zustand, mit_story):
                                       "runde": post.get("runde", 0)}
     if post.get("nrn"):
         zustand["gepostet"][media_id]["nrn"] = post["nrn"]
+    if post.get("video") and post.get("haken"):  # womit das Reel anfing, für den Vergleich der Wiedergabezeit
+        zustand["gepostet"][media_id]["haken"] = post["haken"]
     if post.get("varianten") and not post.get("video"):  # merken, was gefallen hat, für die nächste Auswahl und den Analysten
         stil = post["varianten"][post.get("wahl", 0)]["stil"]
         zustand["gepostet"][media_id]["stil"] = stil

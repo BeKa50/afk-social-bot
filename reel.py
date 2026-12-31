@@ -315,7 +315,7 @@ def szene(i, schlag):
         k = weich(min(1, t * 1.12))
         bild = studio(e, e["cx"] - r * (1 - k) * e["breite"] * .30, e["cy"] - (1 - k) * 10, 2.7 * (s["ziel"] / 2.7) ** k,
                       r * (-.9 + 1.1 * k), min(1, .16 + t * 1.25), .10 + .85 * weich(min(1, max(0, (t - .22) / .55))), 1.7)
-        return bild, s["text"], rein((sek - 1.5) / .5)
+        return bild, s["text"], rein((sek + .12) / .3)   # der Einstieg steht ab dem ersten Bild
     if s["art"] == "vorbei":         # ruhige Fahrt am Auto entlang
         return (studio(e, e["cx"], e["cy"], .94 + .10 * t, r * (2 * t - 1), .05 + .95 * t,
                        .45 + .5 * weich(min(1, t * 2)), .7), s["text"], rein((sek - .2) / .5))
@@ -360,7 +360,7 @@ def klartext(v):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (v.get("descriptionHTML") or "") + " " + (v.get("title") or "")))
 
 
-def vorbereiten(v, d, extras, runde=0):
+def vorbereiten(v, d, extras, runde=0, einstieg=None):
     """Wählt die Fotos, berechnet Freistellung und Tiefe und stellt die Szenen zusammen."""
     fotos = []
     for b in v["images"]:
@@ -393,8 +393,12 @@ def vorbereiten(v, d, extras, runde=0):
     motor = motor[0] if motor else d["sprit"]
     getriebe = "" if re.search("DSG|S-TRONIC", motor) else d["getriebe"]
     zeile = lambda *t: "  ·  ".join(x for x in t if x)
-    titel = textbild((v["manufacturerName"].upper(), 50, M, 470, 26), (v["modelName"], 150, D, 620, 0))
-    technik = textbild((zeile(motor, d["ps"], getriebe), 50, M, 560, 0))
+    name = (v["manufacturerName"].upper(), 50, M, 400, 26), (v["modelName"], 130, D, 530, 0)
+    if einstieg:                      # erst neugierig machen, der Name kommt mit dem ganzen Auto
+        titel = textbild(*((z, 118, D, 470 + 130 * i, 0) for i, z in enumerate(einstieg.split("|"))))
+        technik = textbild(*name, (zeile(motor, d["ps"], getriebe), 50, M, 625, 0))
+    else:
+        titel, technik = textbild(*name), textbild((zeile(motor, d["ps"], getriebe), 50, M, 560, 0))
     hand = zeile("1. Hand" if re.search(r"\b1\. ?Hand\b", text, re.I) else "",
                  "Unfallfrei" if re.search(r"\bunfallfrei\b", text, re.I) else "") or d["km"]
     label = {"felge": hand,
@@ -432,7 +436,7 @@ def vorbereiten(v, d, extras, runde=0):
     return wahl
 
 
-def reel_erzeugen(v, d, extras, datei, runde=0, musik=None):
+def reel_erzeugen(v, d, extras, datei, runde=0, musik=None, einstieg=None):
     """Baut das fertige Video. d = daten(v) aus bot.py, extras = Ausstattung in Worten."""
     global SCHLAG, BILDER
     import klang
@@ -440,7 +444,7 @@ def reel_erzeugen(v, d, extras, datei, runde=0, musik=None):
     SCHLAG = klang.schlag(musik)      # Bildwechsel auf den Takt des Titels
     BILDER = int(SCHLAEGE * SCHLAG * FPS)
     ein, aus = klang.ffmpeg(musik, BILDER / FPS)
-    vorbereiten(v, d, extras, runde)
+    vorbereiten(v, d, extras, runde, einstieg)
     programm = shutil.which("ffmpeg")
     if not programm:
         import imageio_ffmpeg

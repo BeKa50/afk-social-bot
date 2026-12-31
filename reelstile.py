@@ -3,11 +3,12 @@ Jedes Reel ist eine Seite mit der Funktion zeige(sekunde). Der Bot nimmt sie Bil
 Alle Schnitte liegen auf der Musik, Zeiten sind deshalb in Schlägen angegeben (26 Schläge, je nach Titel rund 16 Sekunden).
 """
 import hashlib, html, re, shutil, subprocess
+import haken
 from stile import CSS, PASSEND, _daten, de, h1, lack, logo, nummer
 
 SCHLAG, SCHLAEGE = .625, 26
 NAMEN = {"preisraten": "Preisraten", "kopf": "Kopf gegen Bauch", "gruende": "Drei Gründe", "duell": "Duell", "studio": "Studio"}
-TITELBILD = {"preisraten": 1500, "kopf": 3400, "gruende": 1700, "duell": 1900, "studio": 2300}   # Standbild für die Übersicht in Millisekunden
+TITELBILD = {"preisraten": 1500, "kopf": 3400, "gruende": 1700, "duell": 1900, "studio": 3400}   # Standbild für die Übersicht in Millisekunden
 AUSSEN = ("front34", "front", "seite", "heck34")
 e = html.escape
 
@@ -93,6 +94,8 @@ function zeige(sek) {
     el.style.visibility = an ? 'visible' : 'hidden'
     if (!an || !a) continue
     const t = (s - z[0]) / .7, k = rein(t)
+    if (a === 'sofort') { el.style.transform = `scale(${1.04 - .04 * rein(t / 2)})`; continue }   // Einstieg und Auto sind schon im ersten Bild da
+    if (a === 'vonrechts' || a === 'vonlinks') { el.style.transform = `translateX(${(1 - rein(t / 1.6)) * (a === 'vonrechts' ? 200 : -200)}px)`; continue }
     el.style.opacity = a === 'links' || a === 'rechts' || a === 'balken' ? 1 : Math.min(1, t * 2.5 + .15)
     el.style.transform = a === 'pop' ? `scale(${.55 + .45 * federn(Math.min(1, t))})` : a === 'hoch' ? `translateY(${(1 - k) * 70}px)`
       : a === 'links' ? `translateX(${(k - 1) * 1080}px)` : a === 'rechts' ? `translateX(${(1 - k) * 1080}px)`
@@ -143,7 +146,7 @@ def pflicht(d):
 
 def leiste(v, d, oben, von, bis, stil=""):
     """Preis und Rate, die während des Reels stehen bleiben. Rechts bleibt Platz für die Knöpfe von Instagram."""
-    return (f'<div class="leiste" data-z="{von},{bis}" data-a="hoch" style="top:{oben}px;{stil}"><div class="r" style="justify-content:flex-start;margin-bottom:14px">'
+    return (f'<div class="leiste" data-z="{von},{bis}" data-a="{"hoch" if von else ""}" style="top:{oben}px;{stil}"><div class="r" style="justify-content:flex-start;margin-bottom:14px">'
             f'<span class="p">{de(v["price"])},- €</span><span class="m">{rate(d)}</span></div>{pflicht(d)}</div>')
 
 
@@ -192,13 +195,19 @@ def tipps(v):
     return preise, preise.index(p)
 
 
-def preisraten(v, d, extras, fotos, weiss, runde=0):
+def einstieg_oder(art, v, d, runde, einstieg):
+    """Ohne Vorgabe der Reihe nach einen der Einstiege, die zum Auto stimmen."""
+    texte = list(haken.moeglich(art, haken.werte(v, d)).values())
+    return einstieg or texte[(nummer(v) + runde) % len(texte)]
+
+
+def preisraten(v, d, extras, fotos, weiss, runde=0, einstieg=None):
     farbe = (lack(v) or (None, "#111"))[1]
     vorn, preise = fotos["front34"], tipps(v)[0]
     fakt = [(4, 7, "|".join(x + "." for x in (baujahr(d), d["km"]) if x), "seite", "rechts"),
             (7, 10, "|".join(x + "." for x in (d["ps"], d["getriebe"]) if x), "heck34", "links")]
-    szenen = titel(["Schätz mal.|Was kostet der?", "Rate mal,|was der kostet."][(nummer(v) + runde) % 2], 0, 4, "top:270px;font-size:150px", "pop")
-    szenen += aussen(v, vorn, weiss, 640, 810, 0, 4, "rechts")
+    szenen = titel(einstieg_oder("preisraten", v, d, runde, einstieg), 0, 4, "top:270px;font-size:150px", "sofort")
+    szenen += aussen(v, vorn, weiss, 640, 810, 0, 4, "vonrechts")
     for von, bis, text, k, woher in fakt:
         szenen += titel(text, von, bis, "top:270px;font-size:150px") + aussen(v, fotos.get(k, vorn), weiss, 640, 810, von, bis, woher)
     k, dabei = ausstattung_zeigen(extras, fotos)
@@ -220,26 +229,25 @@ def verbrauch(v):
     return f"{str(w).replace('.', ',')} Liter, WLTP kombiniert." if w is not None else ""
 
 
-def kopf(v, d, extras, fotos, weiss, runde=0):
+def kopf(v, d, extras, fotos, weiss, runde=0, einstieg=None):
     """Ein Streitgespräch zwischen Kopf und Bauch. Alles Sachliche darin kommt aus den Fahrzeugdaten."""
     farbe = (lack(v) or (None, "#111"))[1]
-    anfang = [("Den will ich.", "Wir haben schon ein Auto.", "Aber nicht so eins."),
-              ("Schau mal. Nur schauen.", "Das sagst du jedes Mal.", "Diesmal wirklich.")][(nummer(v) + runde) % 2]
+    anfang = einstieg_oder("kopf", v, d, runde, einstieg).split("|")
     teile = [[(0, 1, anfang[0]), (2, 0, anfang[1]), (4, 1, anfang[2])],
              [(6, 0, "Und was kann der?"), (8, 1, " und ".join(extras[:2]) + "." if extras else f"{d['ps']}, {d['getriebe']}."), (10, 1, "Setz dich mal rein.")],
              [(12, 0, "Verbrauch?"), (13.5, 1, verbrauch(v) or d["sprit"]), (15, 0, "Und was kostet der Spaß?"),
               (16.5, 1, f"{rate(d)}" if d["fin"] else f"{de(v['price'])},- €")]]
     grenzen, szenen = [0, 6, 12, 19], ""
-    bilder = [aussen(v, fotos["front34"], weiss, 760, 660, 0, 6, "rechts"),
+    bilder = [aussen(v, fotos["front34"], weiss, 760, 660, 0, 6, "vonrechts"),
               innen(v, fotos.get("lenkrad", fotos["front34"]), 766, 6, 12, "pop", 880, "left:146px;border-radius:36px;transform-origin:100% 0"),
               aussen(v, fotos.get("heck34", fotos["front34"]), weiss, 910, 510, 12, 19, "links", "0,0,1,0,0,1.03", 90)]
     for n, zeilen in enumerate(teile):
         blasen = ""
         for i, (von, bauch, text) in enumerate(zeilen):
             wer = not i or zeilen[i - 1][1] != bauch
-            blasen += (f'<div data-z="{von},{grenzen[n + 1]}" data-a="pop" style="align-self:flex-{"end" if bauch else "start"};transform-origin:{100 if bauch else 0}% 100%">'
+            blasen += (f'<div data-z="{von},{grenzen[n + 1]}" data-a="{"pop" if von else "sofort"}" style="align-self:flex-{"end" if bauch else "start"};transform-origin:{100 if bauch else 0}% 100%">'
                        + (f'<p class="wer" style="text-align:{"right" if bauch else "left"}">{"Bauch" if bauch else "Kopf"}</p>' if wer else "")
-                       + f'<div class="blase" style="background:{farbe if bauch else "#e6e7e9"};color:{"#fff" if bauch else "#111"};'
+                       + f'<div class="blase" style="{"" if n else "font-size:60px;max-width:880px;"}background:{farbe if bauch else "#e6e7e9"};color:{"#fff" if bauch else "#111"};'
                        f'border-bottom-{"right" if bauch else "left"}-radius:10px">{e(text)}</div></div>')
         szenen += f'<div class="a" style="left:54px;right:54px;top:{230}px;display:flex;flex-direction:column;gap:20px">{blasen}</div>' + bilder[n]
     szenen += (f'<div class="szene" data-z="19,21" style="background:#111;color:#fff">{logo(True)}<div class="a" data-z="19,21" data-a="pop" style="left:54px;top:700px;transform-origin:0 100%">'
@@ -252,17 +260,16 @@ def hand(v):
     return "Aus 1. Hand" if re.search(r"\b1\. ?Hand\b", text, re.I) else ""
 
 
-def gruende(v, d, extras, fotos, weiss, runde=0):
-    vorn, modell = fotos["front34"], v["modelName"]
+def gruende(v, d, extras, fotos, weiss, runde=0, einstieg=None):
+    vorn = fotos["front34"]
     k, dabei = ausstattung_zeigen(extras, fotos)
     punkte = [(k, dabei or d["getriebe"], next((x for x in extras if x != dabei), d["ps"])),
               ("sitze" if "sitze" in fotos and k != "sitze" else "heck34" if k != "heck34" else "seite", hand(v) or baujahr(d), f"Erst {d['km']}" if v.get("mileage", 0) < 40000 else d["km"]),
               ("kofferraum" if re.search("OFFROAD|VAN|ESTATECAR", " ".join(v.get("categories") or [])) and "kofferraum" in fotos else "heck34" if k != "heck34" else "front",
                "Platz für alles" if re.search("OFFROAD|VAN|ESTATECAR", " ".join(v.get("categories") or [])) else "Passt ins Budget",
                rate(d) or f"{de(v['price'])},- €")]
-    haken = ["3 Gründe|für diesen {a}.", "{a}?|3 Gründe dafür."][(nummer(v) + runde) % 2].format(a=modell)
-    szenen = (f'<div class="szene" data-z="0,4" style="background:#fff">{logo()}' + titel(haken, 0, 4, "top:270px;font-size:150px", "pop")
-              + aussen(v, vorn, weiss, 640, 810, 0, 4, "rechts", "0,0,1.25,0,0,1") + "</div>")
+    szenen = (f'<div class="szene" data-z="0,4" style="background:#fff">{logo()}' + titel(einstieg_oder("gruende", v, d, runde, einstieg), 0, 4, "top:270px;font-size:150px", "sofort")
+              + aussen(v, vorn, weiss, 640, 810, 0, 4, "vonrechts", "0,0,1.25,0,0,1") + "</div>")
     for i, (k, gross_, klein) in enumerate(punkte):
         von, bis = 4 + i * 5, 9 + i * 5
         bild = (aussen(v, fotos.get(k, vorn), weiss, 0, 1000, von, bis, "zoom") if k in AUSSEN or k not in fotos
@@ -292,7 +299,7 @@ def runden_waehlen(autos):
     return gewaehlt, stand
 
 
-def duell(autos, daten, fotos, weiss, namen, runde=0):
+def duell(autos, daten, fotos, weiss, namen, runde=0, einstieg=None):
     """Zwei Autos, bis zu vier Runden, am Ende entscheidet der Zuschauer. namen = [(Team, Farbe)] aus vergleich.teams."""
     runden, stand = runden_waehlen(autos)
     lang = {4: 3, 3: 4, 2: 5}.get(len(runden), 6)
@@ -303,14 +310,15 @@ def duell(autos, daten, fotos, weiss, namen, runde=0):
     szenen = ""
     for i, (v, d) in enumerate(zip(autos, daten)):
         woher = "rechts" if i else "links"
-        szenen += (f'<div class="ft" data-z="0,{bis}" data-a="{woher}" style="top:{oben[i]}px;height:960px;background:{grund[i]};color:{schrift[i]}"></div>'
-                   f'<div class="szene" data-z="0,4" data-a="{woher}" style="color:{schrift[i]};overflow:visible"><h1 style="top:{1070 if i else 270}px;font-size:124px;right:{54 if not i else 54}px"><span>Team {e(namen[i][0])}</span></h1></div>'
+        szenen += (f'<div class="ft" data-z="0,{bis}" style="top:{oben[i]}px;height:960px;background:{grund[i]};color:{schrift[i]}"></div>'
+                   f'<div class="szene" data-z="0,4" data-a="sofort" style="color:{schrift[i]};overflow:visible"><h1 style="top:{1084 if i else 270}px;font-size:124px;right:{54 if not i else 54}px"><span>Team {e(namen[i][0])}</span></h1></div>'
                    f'<div class="a" data-z="4,{von}" style="left:54px;right:54px;top:{1024 if i else 232}px;color:{schrift[i]}"><div class="r"><span style="font:800 54px/1.1 M;letter-spacing:-.035em">Team {e(namen[i][0])}</span>'
                    f'<span style="font:700 36px/1 M;letter-spacing:-.02em">{rate(d)}</span></div></div>')
-        szenen += aussen(v, fotos[i]["front34"], weiss[i], *foto[i], 0, bis, woher, "0,0,1,0,0,1.02", 90)
+        szenen += aussen(v, fotos[i]["front34"], weiss[i], *foto[i], 0, bis, "von" + woher, "0,0,1,0,0,1.02", 90)
     szenen += logo()
     szenen += (f'<div class="a" data-z="4,{von}" style="right:54px;top:176px;color:#111"><span class="pf">² Beispiele im Beitragstext. <b>Achtung! Kreditaufnahme kostet Geld.</b></span></div>')
-    szenen += '<div class="a" data-z="0.8,4" data-a="pop" style="right:60px;top:800px;width:300px;height:300px;border-radius:50%;background:#111;color:#fff;border:12px solid #fff;display:grid;place-items:center;font:800 130px/1 M;letter-spacing:-.05em">VS</div>'
+    szenen += ('<div class="a" data-z="0,4" data-a="sofort" style="left:54px;right:54px;top:886px;background:#111;color:#fff;border:8px solid #fff;border-radius:44px;padding:26px 36px;text-align:center">'
+               f'<p class="eng" style="font:800 84px/1.1 M;letter-spacing:-.045em">{e((einstieg or "Nur einer|darf mit.").replace("|", " "))}</p></div>')
     for n, (name, x, y, einheit, sieger) in enumerate(runden):
         ab, zu = 4 + lang * n, 4 + lang * (n + 1)
         szenen += f'<div class="a" data-z="{ab},{zu}" data-a="pop" style="left:54px;top:900px;background:#111;color:#fff;border:6px solid #fff;border-radius:50px;padding:14px 36px;font:700 44px/1.2 M;letter-spacing:-.02em;transform-origin:0 50%">Runde {n + 1}: {name}</div>'
