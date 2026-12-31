@@ -1,6 +1,47 @@
 {
  "offset": 628582837,
- "offen": {},
+ "offen": {
+  "1798734253": {
+   "nr": "S.21010",
+   "cap": "😎 Kompakt, praktisch, sofort da: VW Golf.\nMit dabei: Navi, Apple CarPlay und Soundsystem.\n\nEZ 07.03.2018 · 58.850 km · 125 PS · Schaltgetriebe\nBarpreis: 13.970,- €, differenzbesteuert nach § 25a UStG\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21010\n\n#afk_automobile #VW #Golf #Gebrauchtfahrzeug #Straubing\n\n² Finanzierungsbeispiel: monatliche Rate 158,00 € · Laufzeit 36 Monate · Anzahlung 2.998,00 € · Nettodarlehensbetrag 11.992,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 8.244,50 € · Gesamtbetrag 13.767,68 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "😎 Kompakt, praktisch, sofort da: VW Golf.\nMit dabei: Navi, Apple CarPlay und Soundsystem.\n\nEZ 07.03.2018 · 58.850 km · 125 PS · Schaltgetriebe\nBarpreis: 13.970,- €, differenzbesteuert nach § 25a UStG\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/VW/VW-Golf-VII-1-4-TSI-Lim-SOUND/S.21010/\n\n#afk_automobile #VW #Golf #Gebrauchtfahrzeug #Straubing\n\n² Finanzierungsbeispiel: monatliche Rate 158,00 € · Laufzeit 36 Monate · Anzahlung 2.998,00 € · Nettodarlehensbetrag 11.992,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 8.244,50 € · Gesamtbetrag 13.767,68 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S21010-1798734164-pov.jpg",
+    "bilder/S21010-1798734164-2.jpg",
+    "bilder/S21010-1798734164-3.jpg",
+    "bilder/S21010-1798734164-4.jpg"
+   ],
+   "status": "bilder/S21010-1798734164-status.jpg",
+   "stand": {
+    "Preis": "13.970,- €",
+    "UPE": "",
+    "Finanzierung": "158,00 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "VW Golf VII 1.4 TSI Lim | SOUND | CARPLAY | NAVI",
+    "Erstzulassung": "07.03.2018",
+    "Kilometerstand": "58.850 km",
+    "Leistung": "125 PS",
+    "Getriebe": "Schaltgetriebe",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "Tungsten Silver Metallic",
+    "Besteuerung": "differenzbesteuert nach § 25a UStG",
+    "Verbrauch": "",
+    "Beschreibung": "66bb582aa24c",
+    "Ausstattung": "0b824e548859"
+   },
+   "fotos": 34,
+   "runde": 0,
+   "wiederholung": false,
+   "nachrichten": [],
+   "whatsapp": [],
+   "video": "https://github.com/BeKa50/afk-social-bot/releases/download/reels/S21010-1798734219.mp4",
+   "reelstil": "preisraten",
+   "haken": [
+    "preisraten",
+    "grenze"
+   ],
+   "titel_ms": 1500
+  }
+ },
  "abgelehnt": [
   "S.21107"
  ],
@@ -294,7 +335,7 @@
  "instagram_seit": "2026-12-27",
  "tag": {
   "datum": "2026-12-31",
-  "anzahl": 1,
+  "anzahl": 2,
   "zeiten": [
    12,
    19
@@ -703,7 +744,8 @@
  "archiv": {},
  "musik_verlauf": [
   "weiter",
-  "sonne"
+  "sonne",
+  "stay"
  ],
  "wochenplan": "2026-12-28",
  "stil_verlauf": [
@@ -750,6 +792,15 @@
   ]
  },
  "reel_verlauf": [
-  "gruende"
- ]
+  "gruende",
+  "preisraten"
+ ],
+ "haken": {
+  "verlauf": [
+   [
+    "preisraten",
+    "grenze"
+   ]
+  ]
+ }
 }
