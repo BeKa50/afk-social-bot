@@ -360,6 +360,22 @@ def klartext(v):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (v.get("descriptionHTML") or "") + " " + (v.get("title") or "")))
 
 
+def schlusstext(v, d):
+    """Letzte Szene: Preis, Monatsrate mit Kredithinweis, Eckdaten und Anschrift."""
+    from reelstile import rate
+    M, D = "Inter-Medium", "InterDisplay-SemiBold"
+    ez = re.sub(r"EZ \d\d\.(\d\d\.\d{4})", lambda m: "EZ " + m[1].replace(".", "/"), d["ez"])
+    preis = f"{v['price']:,.0f}".replace(",", ".") + ",- €"
+    fakten = "  ·  ".join(x for x in (ez, d["km"], d["ps"]) if x)
+    if d["fin"]:                      # die Rate steht nie ohne den Kredithinweis
+        zeilen = [(preis, 170, D, 540, 0), (rate(d), 68, D, 640, 0), (f"Preis {d['steuer']}", 36, M, 705, 0), (fakten, 46, M, 1325, 0),
+                  (d["wltp"], 31, M, 1385, 0),
+                  ("² Beispiel im Beitragstext. Achtung! Kreditaufnahme kostet Geld.", 31, M, 1435 if d["wltp"] else 1385, 0)]
+    else:
+        zeilen = [(preis, 170, D, 560, 0), (d["steuer"], 36, M, 625, 0), (fakten, 46, M, 1345, 0), (d["wltp"], 31, M, 1410, 0)]
+    return textbild(*zeilen, ("Straubing  ·  www.afkonline.de", 40, M, 1745, 0), logo=1500)
+
+
 def vorbereiten(v, d, extras, runde=0, einstieg=None):
     """Wählt die Fotos, berechnet Freistellung und Tiefe und stellt die Szenen zusammen."""
     fotos = []
@@ -408,10 +424,7 @@ def vorbereiten(v, d, extras, runde=0, einstieg=None):
              else d["km"]}
     gezeigt = [label[k] for k in art]   # nichts doppelt nennen
     mit = textbild((zeile(*[e for e in extras if e not in gezeigt][:2]), 46, M, 560, 0))
-    ez = re.sub(r"EZ \d\d\.(\d\d\.\d{4})", lambda m: "EZ " + m[1].replace(".", "/"), d["ez"])
-    preis = f"{v['price']:,.0f}".replace(",", ".") + ",- €"
-    ende = textbild((preis, 170, D, 560, 0), (d["steuer"], 36, M, 625, 0), (zeile(ez, d["km"], d["ps"]), 46, M, 1345, 0),
-                    (d["wltp"], 31, M, 1410, 0), ("Straubing  ·  www.afkonline.de", 40, M, 1745, 0), logo=1500)
+    ende = schlusstext(v, d)
     erste, zweite = (("front", "heck34") if nummer % 2 == 0 else ("heck34", "front"))
     # Blickrichtung: Beim Heck auf der Seite beginnen, die näher an der Kamera ist
     def seite(k):

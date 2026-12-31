@@ -1652,7 +1652,7 @@ def app_zeigen(zustand):
             "analyst": analyst.fuer_app(zustand),
             "konten": list(s["konten"]), "ideen": [scout.IDEEN[i][1] for i in s["ideen"][-3:]],
             "skripte": [{"titel": i[1], "hook": i[2], "wer": scout.DREHBUECHER[i[1]][0], "szenen": scout.DREHBUECHER[i[1]][1],
-                         "text": scout.DREHBUECHER[i[1]][2]} for i in scout.IDEEN if i[1] in scout.DREHBUECHER]})
+                         "text": scout.DREHBUECHER[i[1]][2], "beispiel": scout.beispiel(i[1])} for i in scout.IDEEN if i[1] in scout.DREHBUECHER]})
     except Exception as fehler:
         print(f"App: Stand nicht gebaut ({type(fehler).__name__})")
 

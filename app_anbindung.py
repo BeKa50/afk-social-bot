@@ -16,7 +16,7 @@ HOECHSTENS = 60_000               # GitHub erlaubt 65.536 Zeichen je Issue
 GUELTIG = 24 * 3600               # ältere Aufträge führt der Bot nicht mehr aus
 PUSH_DIENSTE = ("web.push.apple.com", "fcm.googleapis.com", "updates.push.services.mozilla.com")
 
-_s = {"schluessel": None, "fach": None, "github": None, "privat": None, "gesendet": None, "stumm": 0, "auftrag": None}
+_s = {"schluessel": None, "fach": None, "github": None, "privat": None, "gesendet": None, "stumm": 0, "auftrag": None, "zustand": {}}
 
 
 def _token():
@@ -50,6 +50,7 @@ def oeffnen(schluessel, art, text):
 # ---------- Briefkasten ----------
 def start(github, zustand):
     """Verbindet mit dem Briefkasten und legt ihn beim ersten Mal an."""
+    _s["zustand"] = zustand
     if len(_token()) < 40:
         return
     try:
@@ -254,9 +255,14 @@ def geraet_merken(kennung, wer, abo):
     return True
 
 
+def wartend():
+    """So viele Vorschläge warten auf eine Freigabe. Diese Zahl steht rot am App-Symbol."""
+    return sum(not p.get("geplant") for p in (_s["zustand"].get("offen") or {}).values())
+
+
 def push(titel, text, ziel="start", nur=None):
     """Schickt eine Mitteilung an alle angemeldeten Handys und vergisst Handys, die es nicht mehr gibt."""
-    daten = json.dumps({"titel": titel, "text": text[:300], "ziel": ziel}, ensure_ascii=False).encode()
+    daten = json.dumps({"titel": titel, "text": text[:300], "ziel": ziel, "offen": wartend()}, ensure_ascii=False).encode()
     for g in list(privat()["geraete"]):
         if nur and g["id"] != nur:
             continue

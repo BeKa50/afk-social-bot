@@ -5,6 +5,7 @@ Alles kommt aus der offiziellen Instagram-Schnittstelle. Es wird nur gelesen, ni
 import re, time
 from datetime import datetime, timedelta, timezone
 from statistics import median
+from urllib.parse import quote_plus
 from zoneinfo import ZoneInfo
 import requests
 
@@ -144,6 +145,110 @@ DREHBUECHER = {
         "6–12 s: Im Zeitraffer verschwindet alles im Kofferraum. Klappe zu."],
         "Was müsste bei dir alles reinpassen?"),
 }
+
+
+# Titel: (YouTube-Nummer, was das Beispiel zeigt, Suchwörter für weitere, Schritte beim Drehen)
+BEISPIELE = {
+    "Das Geräusch ist weg": ("7lifeFxfqaU", "Gleiche Idee in einer echten Werkstatt: Die Kundin macht das Geräusch vor, die Mechaniker schauen sie an. Achte auf die Gesichter, die sind der Witz.",
+                             "car noise stops when mechanic looks funny", [
+        "Handy hochkant auf ein Stativ oder die Werkbank, auf Brusthöhe. Beide Personen und der Motorraum sind im Bild.",
+        "Szene 1 in einem Stück drehen: Geräusch vormachen, danach zwei Sekunden Stille stehen lassen.",
+        "Für die Fahrt klemmt das Handy am Armaturenbrett und läuft schon vor dem Losfahren.",
+        "Das Klappern am Ende macht jemand außerhalb des Bildes, zum Beispiel mit einem Schlüsselbund in einer Dose."]),
+    "Verkauf fragt Werkstatt": ("YLDwkjUdMUA", "Ein Autohaus dreht genau diesen Moment: Der Verkauf kommt in die Werkstatt, und das ganze Team starrt.",
+                                "sales walks into service dealership funny", [
+        "Handy auf Augenhöhe in die Werkstatt stellen, Blick zur Tür. Alle stehen schon an ihrem Platz.",
+        "Erst den Kopf in der Tür filmen, danach die Werkstatt von der Tür aus. Das sind zwei Aufnahmen.",
+        "Beim Umdrehen zählt einer leise bis drei, damit sich alle gleichzeitig und langsam bewegen.",
+        "Keiner lacht. Je ernster die Gesichter, desto lustiger."]),
+    "Nur mal schauen": ("kITa44PqHf8", "Ein kurzer Sketch auf einem Autohof: Der Kunde will nur schauen, der Verkäufer ist sofort da.",
+                        "just looking car dealership skit", [
+        "Vier kurze Aufnahmen an vier Stellen: Eingang, Fahrersitz, neben dem Auto, Schlüsselübergabe.",
+        "Der Kunde trägt überall dasselbe und steht möglichst gleich groß im Bild.",
+        "Jede Aufnahme erst starten, dann spielen. Anfang und Ende später wegschneiden.",
+        "Harte Schnitte ohne Übergang, der schnelle Wechsel macht den Witz."]),
+    "Reifen in 10 Sekunden": ("enwZT2k_BMc", "Eine Person erklärt vor der Kamera die DOT-Nummer, mit einem Reifen in der Hand. So einfach darf es sein.",
+                              "Reifenalter DOT Nummer ablesen", [
+        "Reifen ins Tageslicht stellen und die Ziffern vorher abwischen, mit etwas Kreide werden sie besser lesbar.",
+        "So nah ran, dass die vier Ziffern fast das ganze Bild füllen. Einmal auf die Ziffern tippen, damit sie scharf sind.",
+        "Beim Sprechen mit dem Finger erst auf die ersten zwei, dann auf die letzten zwei Ziffern zeigen.",
+        "Den letzten Satz in die Kamera sagen, das Handy hält dabei ein Kollege."]),
+    "Der erste Kaffee": ("dJzFwT767og", "Ein Autohaus-Clip über den Mechaniker nach der ersten Tasse. Er zeigt nur das „Nachher“, bei dir kommt das müde „Vorher“ davor.",
+                         "before coffee after coffee at work funny", [
+        "Handy fest aufstellen und nicht mehr bewegen. Vorher und nachher sollen genau gleich aussehen.",
+        "Vorher: alles in Zeitlupe spielen, müder Blick, lange Pausen.",
+        "Kaffee: nah auf Tasse und Mund, eine Sekunde reicht.",
+        "Nachher: drei Handgriffe einzeln filmen und schnell hintereinander schneiden."]),
+    "Fundstück der Woche": ("ObaXpEiCRec", "Eine Aufbereitung zeigt nah mit der Hand im Bild, was unter dem Sitz lag. Die Frage steht groß darüber.",
+                            "what was under the seat car detailing", [
+        "Die eigenen Fundstücke vorher unter den Sitz legen, das Lustigste ganz nach hinten.",
+        "Handy tief in den Fußraum halten, mit Licht. Man sieht nur den Sitz und die Hand.",
+        "Jedes Teil einzeln herausholen und eine Sekunde in die Kamera halten.",
+        "Am Ende das Gesicht filmen, nicht das Fundstück."]),
+    "Probefahrt-Gesicht": ("WJ1VCWvU54w", "Die Kamera zeigt nur die Gesichter im Auto, nicht die Straße. Genau dieser Ausschnitt funktioniert.",
+                           "passenger reaction acceleration funny", [
+        "Handyhalter ans Armaturenbrett, Selfie-Kamera auf den Beifahrer. Kopf und Schultern füllen das Bild.",
+        "Aufnahme im Stand starten und erst nach dem Aussteigen stoppen. Während der Fahrt fasst niemand das Handy an.",
+        "Nur auf freier Strecke und im erlaubten Tempo. Zügig anfahren reicht völlig.",
+        "Zwei oder drei Mal wiederholen und die ehrlichste Miene nehmen."]),
+    "Warnleuchten-Quiz": ("HQX4yFRxPO8", "Ein deutsches Autohaus macht genau so ein Quiz: zwei Leute sitzen nebeneinander, die Leuchte wird eingeblendet.",
+                          "Warnleuchten Quiz Auto", [
+        "Zwei Kollegen nebeneinander setzen, Handy auf Augenhöhe davor.",
+        "Beim Einschalten der Zündung leuchten viele Symbole kurz auf. Das einmal nah filmen und daraus drei auswählen.",
+        "Nach jeder Frage zwei Sekunden warten, damit die Zuschauer mitraten können.",
+        "Vor der Auflösung kurz in der Betriebsanleitung nachsehen, ob die Bedeutung stimmt."]),
+    "Azubi, Geselle, Meister": ("d3ugAzxsytU", "Ein deutsches Autohaus zeigt dieselbe Aufgabe dreimal: Azubi, Geselle, Meister. Das Wort steht jeweils groß im Bild.",
+                                "Azubi Geselle Meister Werkstatt", [
+        "Handy an eine Stelle stellen und für alle drei dort lassen.",
+        "Dreimal dieselbe Szene drehen, jedes Mal mit einer anderen Person.",
+        "Die Schraube lässt immer jemand außerhalb des Bildes fallen, am besten auf Zuruf.",
+        "Beim Meister ruhig zehn Versuche machen, nur der gelungene Fang kommt ins Reel."]),
+    "Vorher, nachher": ("GlFQupP6AcM", "Vom völlig verschlammten Auto zum sauberen Innenraum. Je größer der Unterschied, desto besser.",
+                        "Autoaufbereitung vorher nachher", [
+        "Vor dem Putzen filmen, das wird am leichtesten vergessen.",
+        "Merke dir den Platz: ein Stück Klebeband auf dem Boden zeigt, wo du gestanden hast.",
+        "Hand vor die Linse, Aufnahme stoppen. Nach dem Putzen am selben Platz mit der Hand vor der Linse wieder starten.",
+        "Beide Male gleiches Licht und gleicher Abstand."]),
+    "Zu viele Ausstattungen": ("flFvcdkoAE4", "Verkäufer und Kunde stehen am Auto, der Verkäufer hört nicht auf zu reden. Achte darauf, wie sich das Gesicht des Kunden verändert.",
+                               "car salesman talks too much features funny", [
+        "Handy fest auf ein Stativ, Auto und beide Personen im Bild. Nicht mehr verschieben.",
+        "Dieselbe Szene dreimal drehen: bei Tag, in der Dämmerung und wenn es dunkel ist.",
+        "Der Kunde bekommt jedes Mal etwas dazu: erst Jacke, dann Kaffee, dann Decke.",
+        "Der Verkäufer redet in jeder Aufnahme einfach weiter, Hände in Bewegung."]),
+    "Gebrauchtwagen-Blick": ("7GoO-U27fwA", "Fünf kurze Checks direkt am Auto: Jede Stelle bekommt ein eigenes Bild und einen Satz.",
+                             "Gebrauchtwagen kaufen worauf achten", [
+        "Erst die drei Stellen ohne Reden nah filmen: Reifen, Spalt an Tür oder Haube, Serviceheft.",
+        "Danach einmal in die Kamera sprechen, ein Satz pro Stelle.",
+        "Beim Schneiden den Ton durchlaufen lassen und die Nahaufnahmen darüberlegen.",
+        "Im Serviceheft Namen und Kennzeichen abdecken."]),
+    "Chef kommt": ("oHfrmzz3Y6A", "Baustelle statt Autohaus, aber genau der Ablauf: Einer schläft in der Schubkarre, der Chef kommt, plötzlich wird gearbeitet.",
+                   "wenn der Chef kommt lustig Arbeit", [
+        "Handy in eine Ecke stellen, die ganze Halle ist zu sehen. Es bleibt für alle drei Szenen dort.",
+        "Szene 1 und 3 sehen gleich aus: Jeder merkt sich genau, wo er gestanden hat.",
+        "Für den Quatsch in der Mitte etwas Ungefährliches nehmen, keine laufenden Maschinen und keine Hebebühne.",
+        "Beim Erstarren halten alle zwei Sekunden still."]),
+    "Der Spezialschlüssel": ("l6g2ypNZI7I", "Der 10er fehlt schon wieder: Eine Hand zeigt nah auf die leere Stelle im Kasten. Das ist ein guter Anfang für deine Suche.",
+                             "10mm socket missing mechanic funny", [
+        "Mit der leeren Stelle im Werkzeugkasten anfangen, ganz nah.",
+        "Danach vier oder fünf Verstecke, je eine Sekunde: Kaffeemaschine, Kühlschrank, Blumentopf.",
+        "Das Handy steht dabei im Versteck und filmt heraus, das Gesicht schaut hinein.",
+        "Für den Schluss den Schlüssel locker in die Brusttasche stecken, dann fällt er beim Vorbeugen von allein."]),
+    "Die erste Frage": ("gigRhUZIJGc", "Eine Reihe Koffer steht neben dem Auto, dann verschwindet alles im Kofferraum. Der Berg davor macht neugierig.",
+                        "how much fits in the trunk", [
+        "Alles neben dem offenen Kofferraum aufbauen und vorher ohne Kamera probieren, ob es passt.",
+        "Handy hinter dem Auto auf ein Stativ, Kofferraum und Gepäck sind im Bild.",
+        "Zeitraffer am Handy einschalten und in Ruhe einräumen.",
+        "Klappe zu als eigene Aufnahme in normaler Geschwindigkeit, mit Ton."]),
+}
+
+
+def beispiel(titel):
+    """Vorbild und Anleitung zu einem Drehbuch für die App."""
+    if titel not in BEISPIELE:
+        return None
+    nummer, zeigt, suche, dreh = BEISPIELE[titel]
+    return {"link": f"https://www.youtube.com/shorts/{nummer}", "zeigt": zeigt, "dreh": dreh,
+            "mehr": f"https://www.youtube.com/results?search_query={quote_plus(suche + ' shorts')}"}
 
 
 def drehbuch_titel(zustand):
