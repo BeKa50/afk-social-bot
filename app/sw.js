@@ -21,7 +21,8 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let d = {}
   try { d = e.data.json() } catch {}
-  e.waitUntil(self.registration.showNotification(d.titel || 'AFK App', { body: d.text || '', icon: 'icon-180.png', data: d.ziel || 'start' }))
+  const zahl = Number.isInteger(d.offen) && self.navigator.setAppBadge ? self.navigator.setAppBadge(d.offen).catch(() => {}) : null  // rote Zahl am App-Symbol
+  e.waitUntil(Promise.all([zahl, self.registration.showNotification(d.titel || 'AFK App', { body: d.text || '', icon: 'icon-180.png', data: d.ziel || 'start' })]))
 })
 self.addEventListener('notificationclick', e => {
   e.notification.close()

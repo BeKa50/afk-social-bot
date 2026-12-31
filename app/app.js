@@ -39,7 +39,7 @@ async function holen() {
     offline = ''
     const gleich = stand && stand.zeit === neu.zeit
     stand = neu; merken('stand', stand)
-    if (quittieren() || !gleich) zeichnen()
+    if (quittieren() || !gleich) zeichnen(); else symbol()
   } catch (f) {
     if (f.status === 404) fach = null
     const vorher = offline
@@ -89,6 +89,8 @@ const archiv = () => stand.archiv || []
 const vorschlagVon = id => [...stand.offen, ...archiv()].find(o => o.id === id)
 const variante = id => { const p = vorschlagVon(id), n = p && gewaehlt(p); return n == null ? {} : { variante: n } }
 const laeuft = ziel => warten.find(w => w.ziel && w.ziel === ziel)
+// Rote Zahl am App-Symbol: Vorschläge, die noch auf eine Freigabe warten
+const symbol = () => { const n = zugang && stand ? stand.offen.filter(p => !p.geplant && !laeuft(p.id)).length : 0; navigator.setAppBadge?.(n).catch(() => {}) }
 
 // ---------- Mitteilungen ----------
 const pushGeht = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window
@@ -176,6 +178,7 @@ ${archiv().length ? `<h2>Für später aufgehoben</h2><p class="sub">Daraus poste
       return `<h1>${liste.length} Reels zum Selberdrehen</h1><p class="sub" style="margin-top:8px">Handy hochkant, 10 bis 15 Sekunden, fertig.</p><ul class="list" style="margin-top:16px">${liste.map(e => `<li><button class="full" data-do="auf" data-i="${esc(e.titel)}"><b>${esc(e.titel)}</b><br><span class="sub">${esc(e.wer)}</span></button><span class="kind">${da.includes(e.titel) ? 'Gedreht' : stand.ideen.includes(e.titel) ? 'Passt gerade' : ''}</span></li>`).join('')}</ul>`
     }
     return `<button class="alt" data-do="skripte">Alle Drehbücher</button><h1 style="margin-top:18px">${esc(x.titel)}</h1><p class="sub" style="margin-top:8px">${esc(x.wer)}</p><p class="hook">${esc(x.hook)}</p><p class="sub" style="margin-bottom:12px">Diese Einblendung steht ab der ersten Sekunde.</p>${x.szenen.map(z => { const i = z.indexOf(': '); return `<div class="scene"><b>${esc(z.slice(0, i))}</b><p>${esc(z.slice(i + 2))}</p></div>` }).join('')}
+${x.beispiel ? `<h2>So sieht so etwas aus</h2><p>${esc(x.beispiel.zeigt)}</p><div class="row" style="margin-top:12px"><a class="knopf go" href="${url(x.beispiel.link)}" target="_blank" rel="noopener">Beispiel ansehen</a><a class="knopf alt" href="${url(x.beispiel.mehr)}" target="_blank" rel="noopener">Mehr davon</a></div><h2>So drehst du es</h2><ol class="dreh">${x.beispiel.dreh.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
 <h2>Text unter dem Reel</h2><p style="margin-bottom:14px">${esc(x.text)}</p><div class="row"><button class="go" data-do="copy">Text kopieren</button>${laeuft(x.titel) ? '' : `<button class="alt" data-do="gedreht">${da.includes(x.titel) ? 'Doch nicht gedreht' : 'Als gedreht markieren'}</button>`}</div><p class="note">Keine fremden Kennzeichen zeigen und nur Kollegen filmen, die einverstanden sind. Das fertige Video ladet ihr selbst bei Instagram hoch.</p>`
   },
   zahlen() {
@@ -225,6 +228,7 @@ function anmelden() {
   return `<h1>Wer bist du?</h1><p style="margin:12px 0">Der Name steht dabei, wenn du etwas freigibst.</p><label class="sub" for="nam">Dein Vorname</label><input id="nam" maxlength="30" autocomplete="given-name" value="${esc(name)}"><button class="go" style="width:100%" data-do="name">Weiter</button>`
 }
 function zeichnen(oben) {
+  symbol()
   const m = $('#main'), fertig = zugang && name && !(iphone && !alsApp)
   $('#nav').hidden = $('#ein').hidden = !fertig
   if (s.edit && $('#cap')) s.entwurf = $('#cap').value

@@ -16,7 +16,7 @@ button:disabled{opacity:.5}a{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px}main:focus{outline:0}
 h1{font-size:30px;line-height:1.08;margin:0;font-weight:800;text-wrap:balance;letter-spacing:-.01em}h2{font-size:20px;line-height:1.2;margin:28px 0 10px;font-weight:800}p{margin:0}
 .sub{color:var(--sub);font-size:15px}.go{background:var(--blue);color:var(--on);font-weight:600}.alt{background:var(--soft);font-weight:600}.weg{background:var(--soft);color:var(--rot);font-weight:600}
-.row{display:flex;gap:8px;flex-wrap:wrap}.row>button{flex:1}.stapel{display:grid;gap:8px}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>button,.row>.knopf{flex:1}.knopf{display:flex;align-items:center;justify-content:center;min-height:48px;border-radius:10px;padding:10px 14px;text-decoration:none}.knopf.alt{color:inherit}.dreh{margin:0;padding-left:22px}.dreh li{margin:8px 0}.stapel{display:grid;gap:8px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .app{max-width:480px;height:100%;margin:auto;background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;position:relative;overflow:hidden}
 header{background:#16181b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}header img{width:118px;display:block;mix-blend-mode:screen}
