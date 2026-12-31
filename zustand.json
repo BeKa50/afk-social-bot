@@ -303,10 +303,10 @@
  "facebook_offen": {},
  "scout": {
   "konten": {
-   "autolandalthoff": 7,
+   "autolandalthoff": 8,
    "autohaus_bleuel": 0,
-   "autohaus_arnold.korbach": 7,
-   "autohauskuehl": 7,
+   "autohaus_arnold.korbach": 8,
+   "autohauskuehl": 8,
    "autohauspirna": 0
   },
   "geprueft": [
@@ -339,10 +339,13 @@
    5,
    6,
    7,
-   8
+   8,
+   9,
+   10,
+   11
   ],
-  "zuletzt": "2026-12-29",
-  "follower": 258
+  "zuletzt": "2026-12-31",
+  "follower": 259
  },
  "menue": 1,
  "app_fach": 1,
