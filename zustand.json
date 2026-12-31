@@ -385,27 +385,27 @@
   },
   "werte": {
    "autolandalthoff": {
-    "tag": "2026-12-30",
+    "tag": "2026-12-31",
     "m": {}
    },
    "autohaus_bleuel": {
-    "tag": "2026-12-30",
+    "tag": "2026-12-31",
     "m": {
      "frage": [
       3,
-      -0.22
+      -0.21
      ],
      "humor": [
       1,
-      -0.03
+      -0.02
      ],
      "zahl": [
       1,
-      -0.03
+      -0.02
      ],
      "farbe": [
       1,
-      -0.03
+      -0.02
      ],
      "preis": [
       1,
@@ -430,11 +430,11 @@
     }
    },
    "autohaus_arnold.korbach": {
-    "tag": "2026-12-30",
+    "tag": "2026-12-31",
     "m": {}
    },
    "autohauskuehl": {
-    "tag": "2026-12-30",
+    "tag": "2026-12-31",
     "m": {
      "preis": [
       2,
@@ -455,65 +455,65 @@
     }
    },
    "autohauspirna": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-31",
     "m": {}
    },
    "sixt": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-31",
     "m": {
      "frage": [
       8,
-      -0.01
+      -0.06
      ],
      "humor": [
       3,
-      -2.19
+      -2.16
      ]
     }
    },
    "ikeadeutschland": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-31",
     "m": {
-     "zahl": [
-      1,
-      0.16
+     "preis": [
+      2,
+      -0.25
      ],
-     "frage": [
-      6,
-      3.36
+     "optik": [
+      1,
+      -1.15
      ],
      "farbe": [
       4,
-      -0.76
+      -0.91
+     ],
+     "zahl": [
+      1,
+      0.19
+     ],
+     "frage": [
+      5,
+      1.96
      ],
      "innen": [
       1,
       -0.12
-     ],
-     "preis": [
-      1,
-      0.0
-     ],
-     "optik": [
-      1,
-      -0.95
      ]
     }
    },
    "edeka": {
-    "tag": "2026-12-29",
+    "tag": "2026-12-31",
     "m": {
+     "pov": [
+      2,
+      -0.45
+     ],
      "frage": [
-      8,
-      2.29
+      7,
+      2.18
      ],
      "vergleich": [
-      3,
-      4.06
-     ],
-     "pov": [
-      1,
-      -0.3
+      2,
+      3.19
      ],
      "humor": [
       1,
@@ -521,7 +521,7 @@
      ],
      "preis": [
       1,
-      0.61
+      0.71
      ]
     }
    },
@@ -613,6 +613,38 @@
   "eigene": {},
   "ideen": [
    {
+    "konto": "autohaus_bleuel",
+    "faktor": 5,
+    "titel": "Passenger-Princess-Ausbildung für den Macker: So wird er endlich erzo…",
+    "link": "https://www.instagram.com/reel/Df9oomYuyva/",
+    "tag": "2026-11-20",
+    "neu": true
+   },
+   {
+    "konto": "sixt",
+    "faktor": 5,
+    "titel": "…we got you covered! 🔥 porsche",
+    "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
+    "tag": "2026-12-01",
+    "neu": true
+   },
+   {
+    "konto": "ikeadeutschland",
+    "faktor": 5,
+    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
+    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
+    "tag": "2026-12-07",
+    "neu": true
+   },
+   {
+    "konto": "edeka",
+    "faktor": 5,
+    "titel": "Wer möchte derceddo​ Squishy-Bestie sein? 👉👈🥹",
+    "link": "https://www.instagram.com/reel/DhBafvgAN6J/",
+    "tag": "2026-12-16",
+    "neu": false
+   },
+   {
     "konto": "lidlde",
     "faktor": 5,
     "titel": "Damit morgen alles easy läuft, beachtet bitte folgendes:",
@@ -627,83 +659,51 @@
     "link": "https://www.instagram.com/reel/DhH_evoIlvn/",
     "tag": "2026-12-19",
     "neu": true
-   },
-   {
-    "konto": "autohaus_bleuel",
-    "faktor": 5,
-    "titel": "Passenger-Princess-Ausbildung für den Macker: So wird er endlich erzo…",
-    "link": "https://www.instagram.com/reel/Df9oomYuyva/",
-    "tag": "2026-11-20",
-    "neu": true
-   },
-   {
-    "konto": "bvg_weilwirdichlieben",
-    "faktor": 5,
-    "titel": "U du fröhliche! Am 18.12 öffnet unser Verspäti mit Fundbüro-Schätzen,…",
-    "link": "https://www.instagram.com/reel/Dg0FPlyB-EI/",
-    "tag": "2026-12-11",
-    "neu": true
-   },
-   {
-    "konto": "ikeadeutschland",
-    "faktor": 5,
-    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
-    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
-    "tag": "2026-12-07",
-    "neu": true
-   },
-   {
-    "konto": "sixt",
-    "faktor": 5,
-    "titel": "…we got you covered! 🔥 porsche",
-    "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
-    "tag": "2026-12-01",
-    "neu": true
    }
   ],
   "gewichte": {
    "farbe": 0.9,
    "zahl": 1.01,
    "innen": 1.16,
-   "pov": 1.1,
-   "frage": 0.98,
+   "pov": 1.08,
+   "frage": 0.96,
    "chat": 0.91,
    "woche": 0.9,
-   "preis": 0.87,
-   "seite": 0.82,
-   "vergleich": 1.06
+   "preis": 0.88,
+   "seite": 0.81,
+   "vergleich": 1.02
   },
   "muster": {
    "frage": [
-    42,
-    0.97
+    40,
+    0.95
    ],
    "humor": [
     7,
-    0.82
+    0.83
    ],
    "farbe": [
     7,
-    0.81
+    0.8
    ],
    "preis": [
-    8,
-    0.76
+    9,
+    0.78
    ],
    "optik": [
     5,
-    0.6
+    0.59
    ],
    "alltag": [
     7,
     0.79
    ],
    "vergleich": [
-    8,
-    1.13
+    7,
+    1.05
    ]
   },
-  "tag": "2026-12-30"
+  "tag": "2026-12-31"
  },
  "vergleiche": [
   {
