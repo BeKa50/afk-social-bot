@@ -1,6 +1,55 @@
 {
  "offset": 628582837,
- "offen": {},
+ "offen": {
+  "1798820619": {
+   "nr": "S.21085",
+   "cap": "🎧 Tür zu, Alltag aus: Skoda Octavia.\nMit dabei: 5 Jahre Garantie.\n\nEZ 06.10.2026 · 20 km · 150 PS · Automatik\nBarpreis: 28.990,- €, inkl. 19% MwSt.\nUPE: 40.230,- € ¹\n\nInfos und Probefahrt: www.afkonline.de, Nr. S.21085\n\n#afk_automobile #Skoda #Octavia #Tageszulassung #Straubing\n\nWLTP komb.: 5,1 l/100km · CO₂ komb.: 117 g/km · CO₂-Klasse: D\n\n¹ Ehemaliger Neupreis (Unverbindliche Preisempfehlung des Herstellers am Tag der Erstzulassung). Preisvorteil und Ersparnis errechnen sich gegenüber diesem Neupreis.\n\n² Finanzierungsbeispiel: monatliche Rate 306,00 € · Laufzeit 36 Monate · Anzahlung 5.798,00 € · Nettodarlehensbetrag 23.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 15.944,50 € · Gesamtbetrag 26.626,90 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "fb_text": "🎧 Tür zu, Alltag aus: Skoda Octavia.\nMit dabei: 5 Jahre Garantie.\n\nEZ 06.10.2026 · 20 km · 150 PS · Automatik\nBarpreis: 28.990,- €, inkl. 19% MwSt.\nUPE: 40.230,- € ¹\n\nAlle Infos, Bilder und Anfrage: https://www.afkonline.de/angebote/Skoda/Skoda-Octavia-1-5-TSI-DSG-SELECTION/S.21085/\n\n#afk_automobile #Skoda #Octavia #Tageszulassung #Straubing\n\nWLTP komb.: 5,1 l/100km · CO₂ komb.: 117 g/km · CO₂-Klasse: D\n\n¹ Ehemaliger Neupreis (Unverbindliche Preisempfehlung des Herstellers am Tag der Erstzulassung). Preisvorteil und Ersparnis errechnen sich gegenüber diesem Neupreis.\n\n² Finanzierungsbeispiel: monatliche Rate 306,00 € · Laufzeit 36 Monate · Anzahlung 5.798,00 € · Nettodarlehensbetrag 23.192,00 € · gebundener Sollzins p. a. 5,83 % · effektiver Jahreszins 5,99 % · Schlussrate 15.944,50 € · Gesamtbetrag 26.626,90 €\nBonität vorausgesetzt; Ein unverbindliches Angebot der Openbank Deutschland AG\nKreditgeber:  Openbank Deutschland AG. Santander-Platz 1. 41061 Mönchengladbach. \nVorstehende Angaben stellen zugleich das 2/3-Beispiel nach § 6a Abs. 4 PAngV dar.\nAchtung! Kreditaufnahme kostet Geld.",
+   "bilder": [
+    "bilder/S21085-1798820591-innen.jpg",
+    "bilder/S21085-1798820591-2.jpg",
+    "bilder/S21085-1798820591-3.jpg",
+    "bilder/S21085-1798820591-4.jpg"
+   ],
+   "status": "bilder/S21085-1798820591-status.jpg",
+   "stand": {
+    "Preis": "28.990,- €",
+    "UPE": "40.230,- €",
+    "Finanzierung": "306,00 € mtl., 36 Monate, 5,99 % eff.",
+    "Bezeichnung": "Skoda Octavia 1.5 TSI DSG | SELECTION | 5J-GARANTIE",
+    "Erstzulassung": "06.10.2026",
+    "Kilometerstand": "20 km",
+    "Leistung": "150 PS",
+    "Getriebe": "Automatik",
+    "Kraftstoff": "Benzin (E10)",
+    "Farbe": "Graphite-Grau Metallic",
+    "Besteuerung": "inkl. 19% MwSt.",
+    "Verbrauch": "WLTP komb.: 5,1 l/100km · CO₂ komb.: 117 g/km · CO₂-Klasse: D",
+    "Beschreibung": "253f4e406d3e",
+    "Ausstattung": "4479ed0bee5e"
+   },
+   "fotos": 39,
+   "runde": 0,
+   "wiederholung": false,
+   "nachrichten": [],
+   "whatsapp": [],
+   "varianten": [
+    {
+     "stil": "innen",
+     "name": "Innenraum",
+     "bild": "bilder/S21085-1798820591-innen.jpg",
+     "text": "🎧 Tür zu, Alltag aus: Skoda Octavia.\nMit dabei: 5 Jahre Garantie."
+    },
+    {
+     "stil": "frage",
+     "name": "Frage",
+     "bild": "bilder/S21085-1798820591-frage.jpg",
+     "text": "📦 Schätz mal, wie viele Kisten hier reinpassen. Skoda Octavia.\nMit dabei: 5 Jahre Garantie."
+    }
+   ],
+   "wahl": 0
+  }
+ },
  "abgelehnt": [
   "S.21107"
  ],
@@ -317,13 +366,30 @@
    "facebook": "1142417388624010"
   }
  },
- "zurueckgestellt": {},
+ "zurueckgestellt": {
+  "S.21088": {
+   "Preis": "34.890,- €",
+   "UPE": "",
+   "Finanzierung": "368,00 € mtl., 36 Monate, 5,99 % eff.",
+   "Bezeichnung": "Audi Q5 35 TDI S-TRONIC SPORTBACK | ADVANCED | RFK",
+   "Erstzulassung": "26.06.2025",
+   "Kilometerstand": "31.600 km",
+   "Leistung": "163 PS",
+   "Getriebe": "Automatik",
+   "Kraftstoff": "Diesel",
+   "Farbe": "Manhattangrau Metallic",
+   "Besteuerung": "inkl. 19% MwSt.",
+   "Verbrauch": "WLTP komb.: 5,6 l/100km · CO₂ komb.: 148 g/km · CO₂-Klasse: E",
+   "Beschreibung": "fdd5e8dc736d",
+   "Ausstattung": "733c2d2f2a9c"
+  }
+ },
  "instagram_ok": true,
  "loeschen": {},
  "instagram_seit": "2026-12-27",
  "tag": {
   "datum": "2027-01-01",
-  "anzahl": 0,
+  "anzahl": 1,
   "zeiten": [
    19
   ]
@@ -747,7 +813,8 @@
   "farbe",
   "zahl",
   "zahl",
-  "karten"
+  "karten",
+  "innen"
  ],
  "stil_wahl": {
   "woche": [
