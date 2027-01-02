@@ -433,15 +433,15 @@
   },
   "werte": {
    "autolandalthoff": {
-    "tag": "2027-01-01",
+    "tag": "2027-01-02",
     "m": {}
    },
    "autohaus_bleuel": {
-    "tag": "2027-01-01",
+    "tag": "2027-01-02",
     "m": {
      "frage": [
       3,
-      -0.21
+      -0.2
      ],
      "humor": [
       1,
@@ -457,7 +457,7 @@
      ],
      "preis": [
       1,
-      -0.3
+      -0.27
      ],
      "innen": [
       1,
@@ -465,7 +465,7 @@
      ],
      "optik": [
       1,
-      -0.19
+      -0.18
      ],
      "pov": [
       1,
@@ -478,11 +478,11 @@
     }
    },
    "autohaus_arnold.korbach": {
-    "tag": "2027-01-01",
+    "tag": "2027-01-02",
     "m": {}
    },
    "autohauskuehl": {
-    "tag": "2027-01-01",
+    "tag": "2027-01-02",
     "m": {
      "preis": [
       2,
@@ -503,15 +503,15 @@
     }
    },
    "autohauspirna": {
-    "tag": "2026-12-31",
+    "tag": "2027-01-02",
     "m": {}
    },
    "sixt": {
-    "tag": "2026-12-31",
+    "tag": "2027-01-02",
     "m": {
      "frage": [
-      8,
-      -0.06
+      7,
+      -1.54
      ],
      "humor": [
       3,
@@ -520,56 +520,60 @@
     }
    },
    "ikeadeutschland": {
-    "tag": "2026-12-31",
+    "tag": "2027-01-02",
     "m": {
      "preis": [
       2,
-      -0.25
-     ],
-     "optik": [
-      1,
-      -1.15
-     ],
-     "farbe": [
-      4,
-      -0.91
+      -0.22
      ],
      "zahl": [
       1,
-      0.19
+      0.23
      ],
      "frage": [
       5,
-      1.96
+      1.9
+     ],
+     "farbe": [
+      4,
+      -0.97
      ],
      "innen": [
       1,
-      -0.12
+      -0.13
+     ],
+     "optik": [
+      1,
+      -1.18
      ]
     }
    },
    "edeka": {
-    "tag": "2026-12-31",
+    "tag": "2027-01-02",
     "m": {
+     "frage": [
+      9,
+      5.61
+     ],
+     "preis": [
+      3,
+      2.8
+     ],
+     "farbe": [
+      1,
+      0.06
+     ],
      "pov": [
       2,
-      -0.45
-     ],
-     "frage": [
-      7,
-      2.18
+      -0.82
      ],
      "vergleich": [
       2,
-      3.19
+      2.97
      ],
      "humor": [
       1,
       2.32
-     ],
-     "preis": [
-      1,
-      0.71
      ]
     }
    },
@@ -659,13 +663,17 @@
    }
   },
   "eigene": {
+   "zahl": [
+    1,
+    -0.5
+   ],
    "farbe": [
     1,
-    -0.71
+    -0.64
    ],
    "woche": [
     1,
-    -0.14
+    -0.07
    ]
   },
   "ideen": [
@@ -675,6 +683,30 @@
     "titel": "Passenger-Princess-Ausbildung für den Macker: So wird er endlich erzo…",
     "link": "https://www.instagram.com/reel/Df9oomYuyva/",
     "tag": "2026-11-20",
+    "neu": true
+   },
+   {
+    "konto": "edeka",
+    "faktor": 5.0,
+    "titel": "Wer möchte derceddo​ Squishy-Bestie sein? 👉👈🥹",
+    "link": "https://www.instagram.com/reel/DhBafvgAN6J/",
+    "tag": "2026-12-16",
+    "neu": false
+   },
+   {
+    "konto": "sixt",
+    "faktor": 5,
+    "titel": "…we got you covered! 🔥 porsche",
+    "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
+    "tag": "2026-12-01",
+    "neu": true
+   },
+   {
+    "konto": "ikeadeutschland",
+    "faktor": 5,
+    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
+    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
+    "tag": "2026-12-07",
     "neu": true
    },
    {
@@ -692,60 +724,36 @@
     "link": "https://www.instagram.com/reel/DhH_evoIlvn/",
     "tag": "2026-12-19",
     "neu": true
-   },
-   {
-    "konto": "bvg_weilwirdichlieben",
-    "faktor": 5,
-    "titel": "U du fröhliche! Am 18.12 öffnet unser Verspäti mit Fundbüro-Schätzen,…",
-    "link": "https://www.instagram.com/reel/Dg0FPlyB-EI/",
-    "tag": "2026-12-11",
-    "neu": true
-   },
-   {
-    "konto": "sixt",
-    "faktor": 5,
-    "titel": "…we got you covered! 🔥 porsche",
-    "link": "https://www.instagram.com/reel/DgaQDp0NyYI/",
-    "tag": "2026-12-01",
-    "neu": true
-   },
-   {
-    "konto": "ikeadeutschland",
-    "faktor": 5,
-    "titel": "Und das war’s mit Room by Room. 🥹 Zwölf Wochen lang habe ich diese Wo…",
-    "link": "https://www.instagram.com/reel/DgpX4yXtUQL/",
-    "tag": "2026-12-07",
-    "neu": true
    }
   ],
   "gewichte": {
-   "farbe": 0.83,
-   "zahl": 1.03,
+   "farbe": 0.85,
+   "zahl": 0.95,
    "innen": 1.13,
-   "pov": 1.08,
-   "frage": 0.93,
+   "pov": 1.06,
+   "frage": 0.96,
    "chat": 0.9,
-   "woche": 0.76,
-   "preis": 0.9,
+   "woche": 0.77,
+   "preis": 0.99,
    "seite": 0.76,
-   "vergleich": 1.16
+   "vergleich": 1.14
   },
   "muster": {
    "frage": [
-    40,
-    0.92
+    41,
+    0.95
    ],
    "humor": [
     7,
     0.81
    ],
    "farbe": [
-    7,
-    0.78
+    8,
+    0.8
    ],
    "preis": [
-    8,
-    0.82
+    10,
+    0.99
    ],
    "alltag": [
     8,
@@ -753,10 +761,10 @@
    ],
    "vergleich": [
     7,
-    1.36
+    1.34
    ]
   },
-  "tag": "2027-01-01"
+  "tag": "2027-01-02"
  },
  "vergleiche": [
   {
