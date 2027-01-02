@@ -341,6 +341,60 @@
    "runde": 0,
    "stil": "frage",
    "facebook": "1479317731940444_122098335153610421"
+  },
+  "18126991049049019": {
+   "nr": "S.20990 + S.21040 + S.21035",
+   "link": "https://www.instagram.com/p/DhtDnJfCZTc/",
+   "stand": {
+    "Bezeichnung": "Vergleich: Opel Mokka, Skoda Fabia, Seat Arona",
+    "Preis": "ab 16.970,- €",
+    "Autos": {
+     "S.20990": {
+      "Preis": "16.970,- €",
+      "Finanzierung": "189,00 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "Opel Mokka 1.2 DI Turbo | GS LINE | NAVI | ACC | RFK",
+      "Erstzulassung": "25.06.2024",
+      "Kilometerstand": "21.950 km",
+      "Leistung": "136 PS",
+      "Getriebe": "Schaltgetriebe",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,5 l/100km · CO₂ komb.: 124 g/km · CO₂-Klasse: D"
+     },
+     "S.21040": {
+      "Preis": "17.490,- €",
+      "Finanzierung": "190,00 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "Skoda Fabia 1.0 TSI DSG | SELECTION | 4J-GARANTIE",
+      "Erstzulassung": "22.05.2025",
+      "Kilometerstand": "32.800 km",
+      "Leistung": "116 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,2 l/100km · CO₂ komb.: 118 g/km · CO₂-Klasse: D"
+     },
+     "S.21035": {
+      "Preis": "18.490,- €",
+      "Finanzierung": "199,00 € mtl., 36 Monate, 5,99 % eff.",
+      "Bezeichnung": "Seat Arona 1.0 TSI DSG | STYLE | ACC | SHZ | CARPLAY",
+      "Erstzulassung": "26.06.2025",
+      "Kilometerstand": "26.200 km",
+      "Leistung": "116 PS",
+      "Getriebe": "Automatik",
+      "Besteuerung": "inkl. 19% MwSt.",
+      "Verbrauch": "WLTP komb.: 5,6 l/100km · CO₂ komb.: 127 g/km · CO₂-Klasse: D"
+     }
+    }
+   },
+   "datum": "2027-01-02",
+   "stunde": 19,
+   "fotos": null,
+   "runde": 0,
+   "nrn": [
+    "S.20990",
+    "S.21040",
+    "S.21035"
+   ],
+   "stil": "liste",
+   "facebook": "1479317731940444_122099174625610421"
   }
  },
  "zurueckgestellt": {
@@ -801,14 +855,14 @@
  ],
  "wochenplan": "2026-12-28",
  "stil_verlauf": [
-  "woche",
   "farbe",
   "farbe",
   "zahl",
   "zahl",
   "karten",
   "innen",
-  "frage"
+  "frage",
+  "liste"
  ],
  "stil_wahl": {
   "woche": [
@@ -840,6 +894,10 @@
    0
   ],
   "karten": [
+   2,
+   1
+  ],
+  "liste": [
    1,
    1
   ]
